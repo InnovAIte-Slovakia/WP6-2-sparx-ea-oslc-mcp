@@ -1,0 +1,13 @@
+node_modules
+dist
+.npm-cache
+.git
+.gitignore
+.env
+npm-debug.log*
+# Only the public methodologies may enter an image. .gitignore does not apply to a local
+# docker build, so without this an image built on a machine holding an internal
+# methodology would carry it.
+rules-seed/methodology/*
+!rules-seed/methodology/example
+!rules-seed/methodology/archimate

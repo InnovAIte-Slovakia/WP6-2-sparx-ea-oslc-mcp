@@ -1,0 +1,90 @@
+{
+  "rules": [
+    {
+      "rule_code": "PCS-CONN-001",
+      "rule_name": "Connector types this PCS can actually create",
+      "rule_category": "connectors",
+      "priority": "binding",
+      "rule_description": "Verified against PCS 6.1 — several standard ArchiMate/UML relation names are rejected with HTTP 400. Use the creatable form and preserve the intended type in the connector name.",
+      "rule_data": {
+        "statement": "Before creating a connector, check the type is creatable on this PCS. When the type you want is not, use its fallback and put the intended type in the connector NAME so it survives and can round-trip.",
+        "creatable": [
+          "Aggregation",
+          "Assembly",
+          "Association",
+          "Collaboration",
+          "CommunicationPath",
+          "Connector",
+          "ControlFlow",
+          "Delegate",
+          "Dependency",
+          "Deployment",
+          "ERLink",
+          "Extension",
+          "Generalization",
+          "InformationFlow",
+          "Instantiation",
+          "InterruptFlow",
+          "Manifest",
+          "Nesting",
+          "NoteLink",
+          "ObjectFlow",
+          "Package",
+          "ProtocolConformance",
+          "ProtocolTransition",
+          "Realisation",
+          "Sequence",
+          "StateFlow",
+          "Substitution",
+          "Usage",
+          "UseCase"
+        ],
+        "rejectedWith400": [
+          "Abstraction",
+          "Composition",
+          "Include",
+          "Extend",
+          "Realization",
+          "Trace"
+        ],
+        "fallbacks": {
+          "Composition": "Aggregation",
+          "Realization": "Realisation",
+          "Trace": "Dependency",
+          "Include": "Dependency",
+          "Extend": "Dependency",
+          "Abstraction": "Dependency",
+          "Serving (ArchiMate)": "Usage",
+          "Assignment (ArchiMate)": "Association",
+          "Triggering (ArchiMate)": "ControlFlow",
+          "Flow (ArchiMate)": "InformationFlow",
+          "Access (ArchiMate)": "ObjectFlow",
+          "Influence (ArchiMate)": "Dependency",
+          "Specialization (ArchiMate)": "Generalization"
+        },
+        "watchOut": "Realisation is the BRITISH spelling. 'Realization' is rejected. This is the single most common 400 on this server.",
+        "verifiedAgainst": "PCS 6.1.165.3040 / 6.1.168.3080, reference model"
+      }
+    },
+    {
+      "rule_code": "PCS-DIAG-001",
+      "rule_name": "One diagram object per element — the OSLC placement ceiling",
+      "rule_category": "connectors",
+      "priority": "binding",
+      "rule_description": "cf/diagramobject/ refuses to place an element that already appears on ANY diagram. Verified live on PCS 6.1.168.",
+      "rule_data": {
+        "statement": "Over OSLC an element can be placed on exactly ONE diagram, ever. A second placement is rejected with HTTP 409 even when the target diagram is empty.",
+        "pcsMessage": "Resource already exists on the Diagram. Enterprise Architect currently supports only one instance of a Resource on a Diagram",
+        "why": "PCS checks for an existing diagram object globally, not against the target diagram — its own message says 'on the Diagram' but the behaviour is 'on any diagram'. EA desktop has no such limit.",
+        "consequence": "Blocks the catalogue principle — modelling an element once and referencing it from every view. An element shown in an application view AND a sequence view cannot be placed on the second one over OSLC. Any methodology that reuses elements across views hits this.",
+        "how": [
+          "Before building a second diagram that reuses elements, check where they are already placed.",
+          "Do NOT create a duplicate element to work around it — that splits traceability.",
+          "Placement on a second diagram needs an INSERT into t_diagramobjects via the db toolset; ea_add_elements_to_diagram does this automatically when EA_DB_* is configured."
+        ],
+        "alsoVerified": "cf/diagramobject/ SILENTLY DISCARDS create-time bounds — an element sent with left=1234, top=5678 lands at rect 0,0,0,0. Positions always need the db write-back.",
+        "verifiedAgainst": "PCS 6.1.168.3080, reference model, 2026-09-22"
+      }
+    }
+  ]
+}

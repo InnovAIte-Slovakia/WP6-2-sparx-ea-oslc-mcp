@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ea-mcp
+  namespace: ea-mcp
+  labels:
+    app: ea-mcp
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: ea-mcp
+  template:
+    metadata:
+      labels:
+        app: ea-mcp
+    spec:
+      containers:
+      - name: ea-mcp
+        image: registry.example.com/ea-mcp:0.4.2
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 3003
+          protocol: TCP
+        envFrom:
+        - configMapRef:
+            name: ea-mcp-config
+        - secretRef:
+            name: ea-mcp-secret
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+      terminationGracePeriodSeconds: 30

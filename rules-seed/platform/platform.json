@@ -1,0 +1,856 @@
+{
+  "key": "sparx_pcs",
+  "name": "Sparx Enterprise Architect Pro Cloud Server",
+  "product": "Sparx EA Pro Cloud Server (OSLC)",
+  "version": "6.1.168.3080",
+  "description": "What this PCS accepts, read from the OSLC resource shapes it publishes. Product knowledge, not methodology: true of the server whatever anyone models on it. Regenerate with scripts/sync-catalog.mjs.",
+  "elementTypes": [
+    {
+      "key": "component",
+      "name": "Component",
+      "eaType": "Component",
+      "notes": "Container type for the layout engine — elements related to it by a membership connector nest inside it."
+    },
+    {
+      "key": "class",
+      "name": "Class",
+      "eaType": "Class",
+      "notes": "The general-purpose UML classifier. A methodology gives it meaning through a stereotype set at creation — the stereotype is read-only afterwards."
+    },
+    {
+      "key": "interface",
+      "name": "Interface",
+      "eaType": "Interface",
+      "notes": "Created under a package. ProvidedInterface and RequiredInterface are separate types and must be created under an element (400 under a package)."
+    },
+    {
+      "key": "boundary",
+      "name": "Boundary",
+      "eaType": "Boundary",
+      "notes": "Frame type for the layout engine: its geometry may be read as containment, and elements related to it by a membership connector nest inside it."
+    },
+    {
+      "key": "enumeration",
+      "name": "Enumeration",
+      "eaType": "Enumeration",
+      "notes": "Closed set of literal values."
+    },
+    {
+      "key": "sequence",
+      "name": "Sequence lifeline",
+      "eaType": "Sequence",
+      "notes": "A participant on a sequence diagram. The sequence engine sizes it as one tall object spanning the interaction."
+    },
+    {
+      "key": "actor",
+      "name": "Actor",
+      "eaType": "Actor",
+      "notes": "A role interacting with the system. Fixed-size glyph — the layout engine never resizes it to its label."
+    },
+    {
+      "key": "node",
+      "name": "Node",
+      "eaType": "Node",
+      "notes": "Container type for the layout engine."
+    },
+    {
+      "key": "device",
+      "name": "Device",
+      "eaType": "Device",
+      "notes": "Container type for the layout engine."
+    },
+    {
+      "key": "execution_environment",
+      "name": "Execution Environment",
+      "eaType": "ExecutionEnvironment",
+      "notes": "Container type for the layout engine."
+    },
+    {
+      "key": "action",
+      "name": "Action",
+      "eaType": "Action",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "action_pin",
+      "name": "ActionPin",
+      "eaType": "ActionPin",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "activity",
+      "name": "Activity",
+      "eaType": "Activity",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "activity_parameter",
+      "name": "ActivityParameter",
+      "eaType": "ActivityParameter",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "activity_partition",
+      "name": "ActivityPartition",
+      "eaType": "ActivityPartition",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "activity_region",
+      "name": "ActivityRegion",
+      "eaType": "ActivityRegion",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "artifact",
+      "name": "Artifact",
+      "eaType": "Artifact",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "association",
+      "name": "Association",
+      "eaType": "Association",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "central_buffer_node",
+      "name": "CentralBufferNode",
+      "eaType": "CentralBufferNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "collaboration",
+      "name": "Collaboration",
+      "eaType": "Collaboration",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "collaboration_occurrence",
+      "name": "CollaborationOccurrence",
+      "eaType": "CollaborationOccurrence",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "comment",
+      "name": "Comment",
+      "eaType": "Comment",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "conditional_node",
+      "name": "ConditionalNode",
+      "eaType": "ConditionalNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "constraint",
+      "name": "Constraint",
+      "eaType": "Constraint",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "data_store",
+      "name": "DataStore",
+      "eaType": "DataStore",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "data_type",
+      "name": "DataType",
+      "eaType": "DataType",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "decision",
+      "name": "Decision",
+      "eaType": "Decision",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "defect",
+      "name": "Defect",
+      "eaType": "Defect",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "deployment_specification",
+      "name": "DeploymentSpecification",
+      "eaType": "DeploymentSpecification",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "diagram_frame",
+      "name": "DiagramFrame",
+      "eaType": "DiagramFrame",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "entity",
+      "name": "Entity",
+      "eaType": "Entity",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "entry_point",
+      "name": "EntryPoint",
+      "eaType": "EntryPoint",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "event",
+      "name": "Event",
+      "eaType": "Event",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "exception_handler",
+      "name": "ExceptionHandler",
+      "eaType": "ExceptionHandler",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "exit_point",
+      "name": "ExitPoint",
+      "eaType": "ExitPoint",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "expansion_node",
+      "name": "ExpansionNode",
+      "eaType": "ExpansionNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "expansion_region",
+      "name": "ExpansionRegion",
+      "eaType": "ExpansionRegion",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "feature",
+      "name": "Feature",
+      "eaType": "Feature",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "guielement",
+      "name": "GUIElement",
+      "eaType": "GUIElement",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "change",
+      "name": "Change",
+      "eaType": "Change",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "information_item",
+      "name": "InformationItem",
+      "eaType": "InformationItem",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interaction",
+      "name": "Interaction",
+      "eaType": "Interaction",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interaction_fragment",
+      "name": "InteractionFragment",
+      "eaType": "InteractionFragment",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interaction_occurrence",
+      "name": "InteractionOccurrence",
+      "eaType": "InteractionOccurrence",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interaction_state",
+      "name": "InteractionState",
+      "eaType": "InteractionState",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interruptible_activity_region",
+      "name": "InterruptibleActivityRegion",
+      "eaType": "InterruptibleActivityRegion",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "issue",
+      "name": "Issue",
+      "eaType": "Issue",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "label",
+      "name": "Label",
+      "eaType": "Label",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "loop_node",
+      "name": "LoopNode",
+      "eaType": "LoopNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "merge_node",
+      "name": "MergeNode",
+      "eaType": "MergeNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "message_endpoint",
+      "name": "MessageEndpoint",
+      "eaType": "MessageEndpoint",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "note",
+      "name": "Note",
+      "eaType": "Note",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "object",
+      "name": "Object",
+      "eaType": "Object",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "object_node",
+      "name": "ObjectNode",
+      "eaType": "ObjectNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "package",
+      "name": "Package",
+      "eaType": "Package",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "parameter",
+      "name": "Parameter",
+      "eaType": "Parameter",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "part",
+      "name": "Part",
+      "eaType": "Part",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "port",
+      "name": "Port",
+      "eaType": "Port",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "primitive_type",
+      "name": "PrimitiveType",
+      "eaType": "PrimitiveType",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "protocol_state_machine",
+      "name": "ProtocolStateMachine",
+      "eaType": "ProtocolStateMachine",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "provided_interface",
+      "name": "ProvidedInterface",
+      "eaType": "ProvidedInterface",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "region",
+      "name": "Region",
+      "eaType": "Region",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "report",
+      "name": "Report",
+      "eaType": "Report",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "required_interface",
+      "name": "RequiredInterface",
+      "eaType": "RequiredInterface",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "requirement",
+      "name": "Requirement",
+      "eaType": "Requirement",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "risk",
+      "name": "Risk",
+      "eaType": "Risk",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "screen",
+      "name": "Screen",
+      "eaType": "Screen",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "signal",
+      "name": "Signal",
+      "eaType": "Signal",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "state",
+      "name": "State",
+      "eaType": "State",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "state_machine",
+      "name": "StateMachine",
+      "eaType": "StateMachine",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "state_node",
+      "name": "StateNode",
+      "eaType": "StateNode",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "synchronization",
+      "name": "Synchronization",
+      "eaType": "Synchronization",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "task",
+      "name": "Task",
+      "eaType": "Task",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "test",
+      "name": "Test",
+      "eaType": "Test",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "text",
+      "name": "Text",
+      "eaType": "Text",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "time_line",
+      "name": "TimeLine",
+      "eaType": "TimeLine",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "trigger",
+      "name": "Trigger",
+      "eaType": "Trigger",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "umldiagram",
+      "name": "UMLDiagram",
+      "eaType": "UMLDiagram",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "use_case",
+      "name": "UseCase",
+      "eaType": "UseCase",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "user",
+      "name": "User",
+      "eaType": "User",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    }
+  ],
+  "connectorTypes": [
+    {
+      "key": "aggregation",
+      "name": "Aggregation",
+      "eaType": "Aggregation",
+      "creatable": true,
+      "meaning": "Whole–part. The creatable fallback for Composition, which this PCS rejects. A membership connector for the layout engine: the part nests inside the whole."
+    },
+    {
+      "key": "association",
+      "name": "Association",
+      "eaType": "Association",
+      "creatable": true,
+      "meaning": "Structural link without ownership. Carries cardinality in a data model."
+    },
+    {
+      "key": "dependency",
+      "name": "Dependency",
+      "eaType": "Dependency",
+      "creatable": true,
+      "meaning": "Source relies on target. Directed."
+    },
+    {
+      "key": "generalization",
+      "name": "Generalization",
+      "eaType": "Generalization",
+      "creatable": true,
+      "meaning": "Specialisation — a subclass extends a superclass."
+    },
+    {
+      "key": "realisation",
+      "name": "Realisation",
+      "eaType": "Realisation",
+      "creatable": true,
+      "meaning": "Source realises/implements target. NOTE the British spelling — this is the working form on this PCS."
+    },
+    {
+      "key": "usage",
+      "name": "Usage",
+      "eaType": "Usage",
+      "creatable": true,
+      "meaning": "Source uses a service or interface of target. Fallback for ArchiMate Serving."
+    },
+    {
+      "key": "control_flow",
+      "name": "ControlFlow",
+      "eaType": "ControlFlow",
+      "creatable": true,
+      "meaning": "Sequencing between behaviour elements. Fallback for ArchiMate Triggering."
+    },
+    {
+      "key": "information_flow",
+      "name": "InformationFlow",
+      "eaType": "InformationFlow",
+      "creatable": true,
+      "meaning": "Information passes from source to target. Fallback for ArchiMate Flow."
+    },
+    {
+      "key": "object_flow",
+      "name": "ObjectFlow",
+      "eaType": "ObjectFlow",
+      "creatable": true,
+      "meaning": "Data passes between behaviour elements. Fallback for ArchiMate Access."
+    },
+    {
+      "key": "sequence_message",
+      "name": "Sequence message",
+      "eaType": "Sequence",
+      "creatable": true,
+      "meaning": "A message between lifelines in an interaction."
+    },
+    {
+      "key": "nesting",
+      "name": "Nesting",
+      "eaType": "Nesting",
+      "creatable": true,
+      "meaning": "Target is nested inside source. Ownership in the browser tree."
+    },
+    {
+      "key": "deployment",
+      "name": "Deployment",
+      "eaType": "Deployment",
+      "creatable": true,
+      "meaning": "An artifact is deployed onto a node."
+    },
+    {
+      "key": "communication_path",
+      "name": "CommunicationPath",
+      "eaType": "CommunicationPath",
+      "creatable": true,
+      "meaning": "Two nodes can exchange data. Technology layer only."
+    },
+    {
+      "key": "composition",
+      "name": "Composition (ArchiMate/UML)",
+      "creatable": false,
+      "fallsBackTo": "aggregation",
+      "meaning": "REJECTED by this PCS with HTTP 400. Use Aggregation and state the stronger ownership in the connector name or notes."
+    },
+    {
+      "key": "realization_us",
+      "name": "Realization (American spelling)",
+      "creatable": false,
+      "fallsBackTo": "realisation",
+      "meaning": "REJECTED by this PCS with HTTP 400. The creatable form is 'Realisation'."
+    },
+    {
+      "key": "trace",
+      "name": "Trace",
+      "creatable": false,
+      "fallsBackTo": "dependency",
+      "meaning": "REJECTED by this PCS with HTTP 400 and absent from the model's link-type catalogue. Use Dependency and put 'Trace' in the connector name."
+    },
+    {
+      "key": "serving",
+      "name": "Serving (ArchiMate)",
+      "creatable": false,
+      "fallsBackTo": "usage",
+      "meaning": "Not an EA connector type. Model as Usage from the consumer to the provider."
+    },
+    {
+      "key": "assignment",
+      "name": "Assignment (ArchiMate)",
+      "creatable": false,
+      "fallsBackTo": "association",
+      "meaning": "Not an EA connector type. Model as Association between the active element and the behaviour it performs."
+    },
+    {
+      "key": "triggering",
+      "name": "Triggering (ArchiMate)",
+      "creatable": false,
+      "fallsBackTo": "control_flow",
+      "meaning": "Not an EA connector type. Model as ControlFlow."
+    },
+    {
+      "key": "include",
+      "name": "Include (UML use case)",
+      "creatable": false,
+      "fallsBackTo": "dependency",
+      "meaning": "REJECTED by this PCS with HTTP 400. Use Dependency named 'include'."
+    },
+    {
+      "key": "extend",
+      "name": "Extend (UML use case)",
+      "creatable": false,
+      "fallsBackTo": "dependency",
+      "meaning": "REJECTED by this PCS with HTTP 400. Use Dependency named 'extend'."
+    },
+    {
+      "key": "flow_am",
+      "name": "Flow (ArchiMate)",
+      "creatable": false,
+      "fallsBackTo": "information_flow",
+      "meaning": "Not an EA connector type. Model as InformationFlow."
+    },
+    {
+      "key": "access_am",
+      "name": "Access (ArchiMate)",
+      "creatable": false,
+      "fallsBackTo": "object_flow",
+      "meaning": "Not an EA connector type. Model as ObjectFlow from the behaviour to the data it touches."
+    },
+    {
+      "key": "assembly",
+      "name": "Assembly",
+      "eaType": "Assembly",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "collaboration",
+      "name": "Collaboration",
+      "eaType": "Collaboration",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "connector",
+      "name": "Connector",
+      "eaType": "Connector",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "delegate",
+      "name": "Delegate",
+      "eaType": "Delegate",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "erlink",
+      "name": "ERLink",
+      "eaType": "ERLink",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "extension",
+      "name": "Extension",
+      "eaType": "Extension",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "instantiation",
+      "name": "Instantiation",
+      "eaType": "Instantiation",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interrupt_flow",
+      "name": "InterruptFlow",
+      "eaType": "InterruptFlow",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "manifest",
+      "name": "Manifest",
+      "eaType": "Manifest",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "note_link",
+      "name": "NoteLink",
+      "eaType": "NoteLink",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "package",
+      "name": "Package",
+      "eaType": "Package",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "protocol_conformance",
+      "name": "ProtocolConformance",
+      "eaType": "ProtocolConformance",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "protocol_transition",
+      "name": "ProtocolTransition",
+      "eaType": "ProtocolTransition",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "state_flow",
+      "name": "StateFlow",
+      "eaType": "StateFlow",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "substitution",
+      "name": "Substitution",
+      "eaType": "Substitution",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "use_case",
+      "name": "UseCase",
+      "eaType": "UseCase",
+      "creatable": true,
+      "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    }
+  ],
+  "diagramTypes": [
+    {
+      "key": "component_diagram",
+      "name": "Component diagram",
+      "eaType": "Component",
+      "notes": "UML component diagram."
+    },
+    {
+      "key": "class_diagram",
+      "name": "Class diagram",
+      "eaType": "Logical",
+      "notes": "UML class diagram — EA calls the type 'Logical'. Also the type to use for ArchiMate views, whose MDG binding OSLC cannot set."
+    },
+    {
+      "key": "sequence_diagram",
+      "name": "Sequence diagram",
+      "eaType": "Sequence",
+      "notes": "One interaction over time. Lifelines across the top, messages down the page."
+    },
+    {
+      "key": "deployment_diagram",
+      "name": "Deployment diagram",
+      "eaType": "Deployment",
+      "notes": "UML deployment diagram."
+    },
+    {
+      "key": "activity_diagram",
+      "name": "Activity diagram",
+      "eaType": "Activity",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "analysis_diagram",
+      "name": "Analysis diagram",
+      "eaType": "Analysis",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "collaboration_diagram",
+      "name": "Collaboration diagram",
+      "eaType": "Collaboration",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "composite_structure_diagram",
+      "name": "CompositeStructure diagram",
+      "eaType": "CompositeStructure",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "custom_diagram",
+      "name": "Custom diagram",
+      "eaType": "Custom",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "interaction_overview_diagram",
+      "name": "InteractionOverview diagram",
+      "eaType": "InteractionOverview",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "object_diagram",
+      "name": "Object diagram",
+      "eaType": "Object",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "package_diagram",
+      "name": "Package diagram",
+      "eaType": "Package",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "statechart_diagram",
+      "name": "Statechart diagram",
+      "eaType": "Statechart",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "timing_diagram",
+      "name": "Timing diagram",
+      "eaType": "Timing",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "use_case_diagram",
+      "name": "Use Case diagram",
+      "eaType": "Use Case",
+      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    }
+  ]
+}

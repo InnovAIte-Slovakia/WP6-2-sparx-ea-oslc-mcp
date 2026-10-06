@@ -1,0 +1,46 @@
+# ── Dependencies ────────────────────────────────────────────────────────────
+node_modules/
+
+# ── Build output ─────────────────────────────────────────────────────────────
+dist/
+
+# ── Environment / secrets ────────────────────────────────────────────────────
+.env
+
+# ── Caches ───────────────────────────────────────────────────────────────────
+.npm-cache/
+.layout-cache/
+
+# ── Windows artefacts ────────────────────────────────────────────────────────
+# 'nul' is a Windows device name that appears as a phantom file in some tools
+nul
+
+# ── Test / debug scripts (ad-hoc, not part of the project) ───────────────────
+run-*.mjs
+test-mcp.mjs
+*.local.mjs
+
+# ── Proprietary methodologies ────────────────────────────────────────────────
+# A methodology under rules-seed/methodology/ is somebody's intellectual property and is
+# often classified. Only the public ones ship — the worked EXAMPLE and ArchiMate 3.1, which
+# encodes an open standard, not anyone's interpretation of it. Every other directory is
+# ignored. Keep your own alongside them — it will not be committed.
+rules-seed/methodology/*
+!rules-seed/methodology/example/
+!rules-seed/methodology/archimate/
+
+# ── Local credentials and scratch ────────────────────────────────────────────
+*.pem
+*.crt
+*.key
+.com_test.py
+.disco.mjs
+gen-arch-diagram.mjs
+docs/architecture.html
+
+
+# ── Local tooling and knowledge-base exports ─────────────────────────────────
+.claude/
+kb-dump/
+*.dump
+*.cypher

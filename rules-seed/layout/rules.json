@@ -1,0 +1,486 @@
+{
+  "rules": [
+    {
+      "rule_code": "LAYOUT_USE_CASE",
+      "rule_name": "Layout metrics — use case diagrams",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "Box sizes, padding and spacing for Actor/UseCase diagrams. Measured from a reference use-case overview diagram.",
+      "rule_data": {
+        "profile": "use_case",
+        "sizes": {
+          "Actor": {
+            "width": 45,
+            "height": 90
+          },
+          "UseCase": {
+            "width": 136,
+            "height": 91
+          },
+          "Requirement": {
+            "width": 175,
+            "height": 75
+          },
+          "Note": {
+            "width": 190,
+            "height": 99
+          },
+          "default": {
+            "width": 120,
+            "height": 60
+          }
+        },
+        "padding": {
+          "top": 40,
+          "left": 32,
+          "bottom": 28,
+          "right": 32
+        },
+        "gap": 40,
+        "margin": 34,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        },
+        "blockAspectRatio": 1.6
+      }
+    },
+    {
+      "rule_code": "LAYOUT_REQUIREMENT",
+      "rule_name": "Layout metrics — requirement diagrams",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "Requirement boxes are text-sized rather than fixed, because requirement titles vary wildly in length.",
+      "rule_data": {
+        "profile": "requirement",
+        "sizes": {
+          "Requirement": {
+            "width": 180,
+            "height": 75
+          },
+          "Boundary": {
+            "width": 400,
+            "height": 300
+          },
+          "Note": {
+            "width": 190,
+            "height": 99
+          },
+          "default": {
+            "width": 140,
+            "height": 60
+          }
+        },
+        "padding": {
+          "top": 40,
+          "left": 30,
+          "bottom": 28,
+          "right": 30
+        },
+        "gap": 35,
+        "margin": 30,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        },
+        "textSizing": {
+          "charWidth": 6.2,
+          "lineHeight": 14,
+          "paddingX": 16,
+          "paddingY": 14,
+          "minWidth": 104,
+          "maxWidth": 236,
+          "minHeight": 39,
+          "aspect": 3,
+          "fixedTypes": [
+            "Actor",
+            "Event",
+            "Decision",
+            "StateNode",
+            "Activity"
+          ]
+        },
+        "blockAspectRatio": 1.6
+      }
+    },
+    {
+      "rule_code": "LAYOUT_BUSINESS_PROCESS",
+      "rule_name": "Layout metrics — business process (swimlane) diagrams",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "Pool/lane geometry. Lanes sit side by side at equal height; z-order puts the pool behind the lanes and the lanes behind the flow nodes.",
+      "rule_data": {
+        "profile": "business_process",
+        "sizes": {
+          "ActivityPartition": {
+            "width": 280,
+            "height": 700
+          },
+          "Activity": {
+            "width": 160,
+            "height": 70
+          },
+          "Decision": {
+            "width": 60,
+            "height": 60
+          },
+          "Event": {
+            "width": 40,
+            "height": 40
+          },
+          "default": {
+            "width": 140,
+            "height": 60
+          },
+          "Action": {
+            "width": 160,
+            "height": 70
+          },
+          "StateNode": {
+            "width": 30,
+            "height": 30
+          },
+          "Synchronization": {
+            "width": 120,
+            "height": 10
+          },
+          "MergeNode": {
+            "width": 42,
+            "height": 42
+          }
+        },
+        "padding": {
+          "top": 50,
+          "left": 20,
+          "bottom": 20,
+          "right": 20
+        },
+        "gap": 30,
+        "margin": 25,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        },
+        "textSizing": {
+          "charWidth": 6.2,
+          "lineHeight": 14,
+          "paddingX": 16,
+          "paddingY": 14,
+          "minWidth": 90,
+          "maxWidth": 220,
+          "minHeight": 40,
+          "aspect": 2.5,
+          "fixedTypes": [
+            "Event",
+            "Decision",
+            "Actor",
+            "StateNode",
+            "Synchronization",
+            "MergeNode"
+          ]
+        },
+        "blockAspectRatio": 1.6
+      }
+    },
+    {
+      "rule_code": "LAYOUT_ARCHIMATE",
+      "rule_name": "Layout metrics — ArchiMate layer rows",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "One row per ArchiMate layer, fixed 200x70 boxes, rows in the order of the layer catalogue. The rows engine runs whatever else is on the diagram — a Grouping frame does not hand the view to the container engine, and graph density does not hand it to a force layout.",
+      "rule_data": {
+        "profile": "archimate",
+        "engine": "rows",
+        "fixedSize": true,
+        "rows": {
+          "layerSource": "ARCHIMATE-CAT-001",
+          "rowGap": 60,
+          "unknownLayer": "Other",
+          "maxPerRow": 5
+        },
+        "sizes": {
+          "default": {
+            "width": 200,
+            "height": 70
+          }
+        },
+        "padding": {
+          "top": 30,
+          "left": 20,
+          "bottom": 20,
+          "right": 20
+        },
+        "gap": 15,
+        "margin": 20,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        },
+        "blockAspectRatio": 2
+      }
+    },
+    {
+      "rule_code": "LAYOUT_GENERIC",
+      "rule_name": "Layout metrics — generic / application architecture diagrams",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "Fallback profile, and the one a Component (application architecture) diagram lands on. Component and Node are container types, so their sizes are a MINIMUM — ELK grows them to fit what they contain.",
+      "rule_data": {
+        "profile": "generic",
+        "sizes": {
+          "Component": {
+            "width": 200,
+            "height": 90
+          },
+          "Interface": {
+            "width": 120,
+            "height": 50
+          },
+          "Class": {
+            "width": 180,
+            "height": 80
+          },
+          "Node": {
+            "width": 220,
+            "height": 120
+          },
+          "Boundary": {
+            "width": 400,
+            "height": 260
+          },
+          "Actor": {
+            "width": 45,
+            "height": 90
+          },
+          "Note": {
+            "width": 190,
+            "height": 99
+          },
+          "default": {
+            "width": 140,
+            "height": 65
+          },
+          "StateNode": {
+            "width": 30,
+            "height": 30
+          },
+          "Decision": {
+            "width": 42,
+            "height": 42
+          },
+          "MergeNode": {
+            "width": 42,
+            "height": 42
+          },
+          "Synchronization": {
+            "width": 120,
+            "height": 10
+          },
+          "Event": {
+            "width": 30,
+            "height": 30
+          }
+        },
+        "padding": {
+          "top": 45,
+          "left": 28,
+          "bottom": 28,
+          "right": 28
+        },
+        "gap": 45,
+        "margin": 30,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        },
+        "textSizing": {
+          "charWidth": 6.2,
+          "lineHeight": 14,
+          "paddingX": 18,
+          "paddingY": 14,
+          "minWidth": 110,
+          "maxWidth": 260,
+          "minHeight": 50,
+          "aspect": 2.5,
+          "fixedTypes": [
+            "Actor",
+            "Event",
+            "Decision",
+            "StateNode",
+            "MergeNode",
+            "Synchronization"
+          ]
+        },
+        "blockAspectRatio": 1.6
+      }
+    },
+    {
+      "rule_code": "LAYOUT_SEQUENCE",
+      "rule_name": "Layout metrics — sequence diagrams (interactions)",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "Lifeline geometry MEASURED from hand-drawn sequence diagrams in a reference model: a lifeline is one tall narrow object — width 50-90, height spanning the whole interaction, every lifeline sharing the same top and the same height. Width does NOT follow the label; height is what scales with the message count. The heights here are a floor — the engine computes the real one from the number of messages.",
+      "rule_data": {
+        "profile": "sequence",
+        "sizes": {
+          "Actor": {
+            "width": 90,
+            "height": 569
+          },
+          "Sequence": {
+            "width": 50,
+            "height": 569
+          },
+          "Component": {
+            "width": 90,
+            "height": 569
+          },
+          "Class": {
+            "width": 90,
+            "height": 569
+          },
+          "default": {
+            "width": 90,
+            "height": 569
+          }
+        },
+        "padding": {
+          "top": 20,
+          "left": 20,
+          "bottom": 20,
+          "right": 20
+        },
+        "gap": 40,
+        "margin": 30,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        },
+        "sequence": {
+          "messagePitch": 55,
+          "headClearance": 60,
+          "minLifelineGap": 140,
+          "maxHeadWidth": 120,
+          "headHeight": 70
+        },
+        "textSizing": {
+          "charWidth": 6.2,
+          "lineHeight": 14,
+          "paddingX": 16,
+          "paddingY": 14,
+          "minWidth": 110,
+          "maxWidth": 220,
+          "minHeight": 60,
+          "aspect": 2.5,
+          "fixedTypes": [
+            "Actor",
+            "Event",
+            "Decision",
+            "StateNode"
+          ]
+        }
+      }
+    },
+    {
+      "rule_code": "LAYOUT_ENGINE_POLICY",
+      "rule_name": "Layout engine policy — container types, membership, retry ladder",
+      "rule_category": "layout_engine",
+      "priority": "tunable",
+      "rule_description": "The decisions the layout engine makes that are CHOICES rather than facts about EA. Adding a diagram type that nests through a new element type is a change here, not a code release. EA protocol (EDGE numbering, negative RectTop, the DUID blob) and the algorithms themselves stay in code.",
+      "rule_data": {
+        "containerTypes": [
+          "Boundary",
+          "Package",
+          "ActivityPartition",
+          "Component",
+          "Node",
+          "ExecutionEnvironment",
+          "Device"
+        ],
+        "frameTypes": [
+          "Boundary",
+          "Package",
+          "ActivityPartition"
+        ],
+        "membershipConnectors": [
+          "Aggregation",
+          "Composition",
+          "Nesting",
+          "Package"
+        ],
+        "profileMemberTypes": {
+          "use_case": [
+            "UseCase"
+          ],
+          "requirement": [
+            "Requirement"
+          ],
+          "actor_catalog": [
+            "Actor"
+          ],
+          "business_process": [
+            "Activity",
+            "Event",
+            "Decision",
+            "StateNode"
+          ]
+        },
+        "bpmnStereotypes": [
+          "Lane",
+          "Pool",
+          "StartEvent",
+          "EndEvent",
+          "IntermediateEvent",
+          "Gateway",
+          "BusinessProcess",
+          "Activity"
+        ],
+        "overlapRetrySpacing": [
+          1,
+          1.5,
+          2,
+          2.5
+        ],
+        "unconnectedBlockMinElements": 4
+      }
+    },
+    {
+      "rule_code": "LAYOUT-CONTAINER-001",
+      "rule_name": "Diagram layout and write-back",
+      "rule_category": "layout_guidance",
+      "priority": "binding",
+      "rule_description": "How to get a readable diagram out of elements placed over OSLC, and what to check afterwards.",
+      "rule_data": {
+        "statement": "A diagram assembled over OSLC has no drawn connectors and every element at the origin. Run auto_layout_diagram after placing elements, then check the scorecard.",
+        "sequence": [
+          "ea_add_elements_to_diagram — place the elements",
+          "auto_layout_diagram with the diagram's dg_{GUID} — computes positions, nests elements into containers, draws the missing connectors",
+          "Check the returned scorecard"
+        ],
+        "requiresDbToolset": "Layout write-back and connector drawing need the 'db' toolset (EA_DB_*). Without it auto_layout_diagram reports writeBackMethod 'none': positions cannot be written (needs do_{GUID}, which OSLC does not expose) and connectors are not drawn (needs a t_diagramlinks row). Check ea_get_capabilities first.",
+        "scorecard": {
+          "overplappingPairs": "HARD — must be 0. Any other value means leaf elements overlap and the diagram is wrong, not merely untidy.",
+          "aspectRatio": "soft — 1 to 2 reads as a page; a large number means a long strip.",
+          "gapVariance": "soft — 0 is perfectly even sibling spacing.",
+          "linesThroughBoxes": "soft — connectors crossing a box they do not touch."
+        },
+        "containerTypes": [
+          "Boundary",
+          "Package",
+          "ActivityPartition",
+          "Component",
+          "Node",
+          "ExecutionEnvironment",
+          "Device"
+        ],
+        "note": "For Component and Node the engine derives nesting from MODEL relationships (Aggregation), never from overlapping geometry — a big component drawn over a small one means nothing."
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "_comment": "Rules belonging to the example methodology. A rule is prose for the AGENT: what to do and why. Numbers the layout CODE reads live in the layout branch instead, because the layout path must stay deterministic and must never depend on an agent having read anything. Rule codes are global — prefix yours so they cannot collide with another methodology loaded alongside.",
+
+  "rules": [
+    {
+      "rule_code": "EXAMPLE-001",
+      "rule_name": "Name every element in the source language, with English in parentheses",
+      "rule_category": "naming_conventions",
+      "priority": "binding",
+      "rule_description": "A single-language name loses one of the two audiences that read the model.",
+      "rule_data": {
+        "statement": "Name each element in the language the specification is written in, with the English equivalent in parentheses. Do not translate the source term away.",
+        "pattern": "<Name in source language> (<English name>)",
+        "examples": [
+          "Zugangskartenverwaltung (Access card management)",
+          "Zarządzanie kartami (Card management)"
+        ],
+        "why": "The model is read by local analysts and by English-speaking architects. Whichever language you drop, you lose those readers.",
+        "appliesToNames": ["element", "package", "diagram"],
+        "note": "Connector names are exempt — a connector name carries its semantic type, not a bilingual label."
+      }
+    }
+  ]
+}

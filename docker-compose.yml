@@ -1,0 +1,48 @@
+services:
+  ea-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ea-mcp
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+    ports:
+      - "3003:3003"
+    stdin_open: true
+    tty: true
+    depends_on:
+      neo4j:
+        condition: service_healthy
+
+  # Knowledge base — the modelling methodology the agent consults before it creates
+  # anything. Local stand-in for the production Neo4j; same bolt protocol, so moving
+  # over is a URI change in EA_RULES_NEO4J_URI and nothing else.
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: ea-mcp-neo4j
+    restart: unless-stopped
+    ports:
+      - "7474:7474"   # HTTP browser — http://localhost:7474
+      - "7687:7687"   # Bolt — the driver connects here
+    environment:
+      NEO4J_AUTH: "neo4j/eamcplocal"
+      # Local single-instance dev box; APOC is not required by the provider.
+      NEO4J_server_memory_heap_max__size: "1G"
+      NEO4J_server_memory_pagecache_size: "512M"
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+    healthcheck:
+      # cypher-shell round-trip, not a port probe: Neo4j accepts TCP well before it
+      # will answer a query, and the provider's first call is a query.
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p eamcplocal 'RETURN 1' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  neo4j-data:
+  neo4j-logs:

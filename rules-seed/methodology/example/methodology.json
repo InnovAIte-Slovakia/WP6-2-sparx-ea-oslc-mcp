@@ -1,0 +1,61 @@
+{
+  "key": "example_minimal",
+  "name": "Example methodology — minimal UML modelling",
+  "version": "1.0",
+  "source": "Shipped with ea-mcp as a worked example. Replace it with your own.",
+  "classification": "public — safe to publish",
+  "standards": [
+    "UML 2.5"
+  ],
+  "description": "A deliberately small methodology showing the shape a real one takes: a workflow of ordered steps, each naming the rules that govern it and the element, connector and diagram types it may use. Those types are NOT declared here — they are referenced by key from the PLATFORM branch, which is generated from what the Sparx PCS itself accepts. Copy this directory, rename it, and write your own rules; anything under rules-seed/methodology/ other than this example is gitignored, so your methodology stays yours.",
+  "layers": [
+    {
+      "name": "Application",
+      "question": "which components the system is built from"
+    }
+  ],
+  "principles": [
+    "EXAMPLE-001"
+  ],
+  "workflows": [
+    {
+      "key": "minimal_component_view",
+      "name": "A single component view",
+      "description": "One step, to keep the example readable. A real workflow chains several through `next`.",
+      "steps": [
+        {
+          "key": "component_view",
+          "name": "Component view",
+          "order": 1,
+          "aliases": [
+            "komponentovy pohlad",
+            "component diagram",
+            "aplikacny pohlad"
+          ],
+          "goal": "Model the components the system is built from and what each uses from the others. Group functional requirements that share data and actors into one component, and connect a consumer to what it uses rather than to the component that provides it.",
+          "rules": [
+            "EXAMPLE-001",
+            "PCS-CONN-001",
+            "LAYOUT-CONTAINER-001"
+          ],
+          "elements": [
+            "component",
+            "interface",
+            "class",
+            "actor",
+            "boundary"
+          ],
+          "connectors": [
+            "usage",
+            "dependency",
+            "realisation",
+            "aggregation",
+            "association"
+          ],
+          "produces": "component_diagram",
+          "layoutProfile": "generic"
+        }
+      ]
+    }
+  ]
+}

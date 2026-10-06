@@ -1,0 +1,43 @@
+{
+  "name": "sparx-ea-oslc-mcp",
+  "version": "0.4.2",
+  "private": true,
+  "description": "MCP server for Sparx Enterprise Architect Pro Cloud Server (OSLC REST API): read/write model tools, direct-DB diagram layout, and a Neo4j knowledge base for modelling guidance",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/InnovAIte-Slovakia/WP6-2-sparx-ea-oslc-mcp.git"
+  },
+  "homepage": "https://github.com/InnovAIte-Slovakia/WP6-2-sparx-ea-oslc-mcp#readme",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "ea-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && cp src/db_bridge.py dist/db_bridge.py",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npx --yes tsx --test src/__tests__/*.test.ts src/layout/__tests__/*.test.ts",
+    "dev": "bun --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "kb:export": "node scripts/export-kb-cypher.mjs > kb-export.cypher"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.27.1",
+    "dotenv": "17.3.1",
+    "elkjs": "^0.12.0",
+    "fast-xml-parser": "5.5.8",
+    "mongodb": "^7.5.0",
+    "neo4j-driver": "^6.2.0",
+    "pino": "10.3.1",
+    "pino-pretty": "13.1.3",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "5.9.3"
+  }
+}

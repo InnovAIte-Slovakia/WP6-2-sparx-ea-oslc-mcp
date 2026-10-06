@@ -1,0 +1,35 @@
+# Seeds the knowledge base from inside the cluster, where the Neo4j service address
+# resolves. Deliberately NOT in kustomization.yaml — seeding writes to a database that may
+# be shared, so it is run on purpose, not on every deploy:
+#
+#   kubectl apply -f k8s/seed-job.yaml
+#   kubectl logs -n ea-mcp job/ea-mcp-seed-kb -f
+#   kubectl delete -n ea-mcp job/ea-mcp-seed-kb
+#
+# It reads the same ConfigMap and Secret as the server (EA_RULES_NEO4J_*), so it seeds
+# exactly the database the server will read. What it writes: only EaMcp* nodes under the
+# root "ea_mcp"; every delete is anchored to those labels, so another knowledge base in
+# the same database is not touched. Re-running is safe — the seed is idempotent.
+#
+# The image carries only the public knowledge base (platform, layout, example, ArchiMate).
+# A private methodology (rules-seed/methodology/<name>/, gitignored) is seeded from a machine that has it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ea-mcp-seed-kb
+  namespace: ea-mcp
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: seed
+        image: registry.example.com/ea-mcp:0.4.2
+        command: ["bun", "scripts/seed-kb.mjs", "--verify"]
+        envFrom:
+        - configMapRef:
+            name: ea-mcp-config
+        - secretRef:
+            name: ea-mcp-secret

@@ -1,0 +1,43 @@
+{
+  "key": "ea_mcp_layout",
+  "name": "ea-mcp layout engine",
+  "description": "Layout profiles and the numeric rules behind them. Product knowledge — it describes this server's layout engine, not anybody's modelling methodology.",
+  "layoutProfiles": [
+    {
+      "key": "generic",
+      "name": "Generic / application architecture",
+      "engine": "elk-container",
+      "notes": "Component, Node and Boundary are container types, so the ELK container engine runs. Default when no other profile is detected."
+    },
+    {
+      "key": "use_case",
+      "name": "Use case",
+      "engine": "elk-container",
+      "notes": "System frame with use cases nested inside; Actor is a fixed-size glyph."
+    },
+    {
+      "key": "requirement",
+      "name": "Requirement",
+      "engine": "elk-container",
+      "notes": "Thematic Boundary groups; requirement boxes are text-sized to their title."
+    },
+    {
+      "key": "business_process",
+      "name": "Business process (swimlanes)",
+      "engine": "elk-container",
+      "notes": "Pool → lane → nodes; lanes side by side at equal height."
+    },
+    {
+      "key": "archimate",
+      "name": "ArchiMate layer rows",
+      "engine": "rows",
+      "notes": "One row per layer, fixed 200x70 boxes, frames drawn around what a Grouping or composite element holds. Layers come from the catalogue LAYOUT_ARCHIMATE names (ARCHIMATE-CAT-001)."
+    },
+    {
+      "key": "sequence",
+      "name": "Sequence / interaction",
+      "engine": "sequence",
+      "notes": "Lifelines across the top sized to their labels, messages down the page paced by messagePitch. The container engine is explicitly suppressed here — a lifeline is not a frame."
+    }
+  ]
+}
