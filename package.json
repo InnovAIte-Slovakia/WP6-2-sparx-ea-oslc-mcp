@@ -20,7 +20,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && cp src/db_bridge.py dist/db_bridge.py",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npx --yes tsx --test src/__tests__/*.test.ts src/layout/__tests__/*.test.ts",
+    "test": "tsx --test src/__tests__/*.test.ts src/layout/__tests__/*.test.ts",
     "dev": "bun --watch src/index.ts",
     "start": "bun run src/index.ts",
     "kb:export": "node scripts/export-kb-cypher.mjs > kb-export.cypher"
@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "tsx": "4.23.15",
     "typescript": "5.9.3"
   }
 }

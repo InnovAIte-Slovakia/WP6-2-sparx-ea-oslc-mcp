@@ -7,6 +7,7 @@ MCP server pre Sparx Enterprise Architect cez Pro Cloud Server (PCS) OSLC API. U
 ## Obsah
 
 - [Motivácia a prístup](#motivácia-a-prístup)
+- [Príbuzné nástroje](#príbuzné-nástroje)
 - [Architektúra](#architektúra)
 - [Požiadavky](#požiadavky)
 - [Inštalácia a build](#inštalácia-a-build)
@@ -132,9 +133,41 @@ nahradenia servisným účtom.
 | | |
 |---|---|
 | MCP tooly | 80 (52 zapnutých štandardne; toolsety `db`, `raw` a `rules` sa zapínajú explicitne) |
-| Zdrojový kód | asi 10 400 riadkov TypeScriptu, z toho 2 800 v layout engine a 2 400 v znalostnej báze |
+| Zdrojový kód | asi 15 400 riadkov TypeScriptu (12 000 bez komentárov a prázdnych riadkov), z toho 2 800 v layout engine a 2 400 v znalostnej báze |
 | Testy | 254, bežia bez databázy aj bez PCS |
 | Overené na | Sparx Pro Cloud Server 6.1.165 a 6.1.168 |
+| Overenie naživo | 16 typov diagramov a všetky tooly proti živému PCS; 18 chýb nájdených a opravených — [docs/EVALUATION.sk.md](docs/EVALUATION.sk.md) |
+
+## Príbuzné nástroje
+
+K októbru 2026 existuje viac MCP serverov pre Sparx Enterprise Architect. Líšia sa najmä tým,
+kde bežia a ako sa dostanú k modelu.
+
+| | Tento server | [Sparx Systems Japan MCP](https://www.sparxsystems.jp/en/MCP/) | [AI Power Tools for EA](https://sparxservices.com/ai-power-tools/) | Čítačky `.qea` / databázy ([1](https://github.com/mm6502/enterprise-architect-mcp), [2](https://github.com/knglumt/sparxea-mcp-server)) |
+|---|---|---|---|---|
+| Beží | ako služba (Docker, Kubernetes); Streamable HTTP alebo stdio | v bežiacom EA na Windows; stdio | vedľa bežiaceho EA na Windows (COM); stdio | kdekoľvek; stdio |
+| K modelu ide cez | Pro Cloud Server OSLC API, voliteľne SQL Server | add-in v EA | COM | súbor `.qea` alebo ODBC |
+| Potrebuje | licencovaný PCS s OSLC | EA (nie 17.2) na Windows | EA na Windows | export do súboru alebo prístup k DB |
+| Viac používateľov na jednom serveri | áno, model a token pre každú požiadavku | nie | nie | nie |
+| Zapisuje do modelu | áno | áno (treba zapnúť) | áno | nie |
+| Automatický layout | vlastné engine-y so scorecardom kvality | spojnice vedie agent | vstavaný layout EA | nie |
+| Obrázok diagramu pre agenta | nie | áno | áno | nie |
+| Metodika | znalostná báza v grafe, krok po kroku | prompty pre UML, SysML, BPMN, ArchiMate | skills, pravidlá ArchiMate | nie |
+| Licencia | zdarma na výskum, komerčne na zmluvu | zdarma vrátane komerčného použitia | proprietárna | EUPL-1.2 / MIT |
+
+Kedy ktorý:
+
+- **Jeden architekt vo vlastnom EA na Windows** — desktopový doplnok. Server Sparx Systems Japan
+  je oficiálny a bezplatný.
+- **Otázky len na čítanie nad exportovaným modelom** — čítačka `.qea`.
+- **Tím, webový agent alebo aplikácia, ktorá modeluje za svojich používateľov** nad zdieľaným
+  repozitárom — tento server. Nepotrebuje EA ani Windows vedľa agenta a ako jediný z nich
+  zapisuje do modelu pri obsluhe viacerých používateľov.
+
+Oba druhy sa dopĺňajú: desktopové doplnky pracujú s tým, čo má architekt otvorené v EA, tento
+server so zdieľaným repozitárom za ním.
+
+Čo bolo otestované proti živému serveru a s akým výsledkom, je v [docs/EVALUATION.sk.md](docs/EVALUATION.sk.md).
 
 ---
 
@@ -818,7 +851,7 @@ predstavu:
 npm test
 ```
 
-146 testov — algorithm selector, jednotlivé engine-y, odvodenie vnorenia, ELK
+189 testov — algorithm selector, jednotlivé engine-y, odvodenie vnorenia, ELK
 kontajnerový layout, sadzba textu, scorecard.
 
 ---
@@ -913,7 +946,7 @@ Dostupné typy: `attributes`, `operations`, `taggedvalues`, `tests`, `discussion
 
 ## Použité verzie
 
-Overené s PCS `6.1.165.3040`:
+Overené s PCS `6.1.165.3040` a `6.1.168.3080`:
 
 | Balíček | Verzia |
 |---------|--------|

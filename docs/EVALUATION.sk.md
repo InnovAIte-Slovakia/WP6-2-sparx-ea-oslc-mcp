@@ -1,0 +1,192 @@
+# Overenie
+
+> 🇬🇧 English version: [EVALUATION.md](EVALUATION.md)
+
+Čo sa testovalo, ako a s akým výsledkom. Jednotkové testy ukazujú, že časti servera robia, čo
+majú. Neukážu však, že agent so serverom vytvorí v skutočnom repozitári Enterprise Architect
+správny a čitateľný model. Na to treba behy naživo, preto tento dokument zaznamenáva oboje.
+
+## Obsah
+
+- [Metóda](#metóda)
+- [Testovacie prostredie](#testovacie-prostredie)
+- [S1 — Každý typ diagramu, každý tool](#s1--každý-typ-diagramu-každý-tool)
+- [S2 — Integrácia s klientskou aplikáciou](#s2--integrácia-s-klientskou-aplikáciou)
+- [S3 — Kvalita layoutu](#s3--kvalita-layoutu)
+- [S4 — Metodická znalostná báza](#s4--metodická-znalostná-báza)
+- [S5 — Viac používateľov na jednom serveri](#s5--viac-používateľov-na-jednom-serveri)
+- [Jednotkové testy](#jednotkové-testy)
+- [Známe obmedzenia](#známe-obmedzenia)
+- [Plánované scenáre](#plánované-scenáre)
+
+---
+
+## Metóda
+
+Každý výsledok nižšie je jedného z troch druhov a tabuľky uvádzajú ktorého:
+
+| Druh | Čo znamená |
+|---|---|
+| **unit** | Automatický test, beží v CI bez databázy aj bez PCS (`npm test`). |
+| **naživo** | Zmerané proti bežiacemu Pro Cloud Serveru a jeho SQL Server repozitáru cez MCP tooly — návratová hodnota *aj* riadky, ktoré volanie zanechalo v databáze. |
+| **vizuálne** | Modelár otvoril výsledok v klientovi Enterprise Architect a potvrdil, že vyzerá správne. Diagram so správnymi riadkami sa môže stále zobraziť zle (chýbajúci profilový tvar, čiara pripojená k inému boxu), preto je to samostatná kontrola, nie formalita. |
+
+Chyba nájdená naživo sa opraví, pokryje jednotkovým testom tam, kde sa správanie dá zopakovať bez
+servera, a potom sa znova overí naživo. „Overené" v tomto dokumente vždy znamená zmerané, nie
+odvodené z kódu.
+
+## Testovacie prostredie
+
+| | |
+|---|---|
+| Pro Cloud Server | 6.1.165.3040 a 6.1.168.3080, licencia Enterprise, OSLC zapnuté |
+| Repozitár | Microsoft SQL Server |
+| MDG technológie v modeli | ArchiMate 3, BPMN 2.0, SysML 1.4, GML a vstavané profily EA pre požiadavky a StrategyMap |
+| Beh servera | Bun v Debian obraze z `Dockerfile`, pri vývoji Node 22 |
+| Znalostná báza | Neo4j 5.26 (lokálne cez `docker compose`) |
+| Testovacie dáta | Samostatný testovací root v zdieľanom referenčnom modeli; jeden balík na scenár. Produkčný obsah sa nemenil. |
+
+---
+
+## S1 — Každý typ diagramu, každý tool
+
+**Cieľ.** Zavolať každý tool proti živému serveru a postaviť jeden diagram každého typu, aby žiadny
+tool nebol vydaný s tým, že ho doteraz volal len jeho jednotkový test.
+
+**Príprava.** Jeden koreňový balík so 16 podbalíkmi, v každom jeden diagram: všetkých 15 typov
+diagramov, ktoré OSLC prijíma, plus vrstvový pohľad ArchiMate.
+
+| # | Typ diagramu | Obsah | # | Typ diagramu | Obsah |
+|---|---|---|---|---|---|
+| 01 | Logical (class) | dátový model, 5 prvkov | 09 | Analysis | BPMN proces s poolom a dráhami, vnorený pod prvkom procesu |
+| 02 | Object | inštancie, 3 | 10 | Sequence | 4 lifeline |
+| 03 | Component | aplikačná architektúra, 5 | 11 | Collaboration | komunikácia, 3 |
+| 04 | Deployment | 3 | 12 | InteractionOverview | 5 |
+| 05 | Package | vnorenie balíkov a závislosti | 13 | Statechart | životný cyklus, 6 stavov |
+| 06 | CompositeStructure | 1 štruktúra časť–celok | 14 | Timing | 2 |
+| 07 | Use Case | 8 aktérov a prípadov použitia | 15 | Custom | požiadavky, 3 |
+| 08 | Activity | 11 akcií a tokov | 16 | Logical | vrstvový pohľad ArchiMate, 5 prvkov |
+
+Prvky dostali atribúty, operácie a parametre, tagged values, testy, diskusie a odpovede, alokácie
+zdrojov, položky údržby a projektového riadenia; každý diagram bol rozložený cez
+`auto_layout_diagram`.
+
+**Výsledok.** Všetky tooly boli úspešne zavolané proti živému serveru a každý diagram bol
+vizuálne potvrdený. Beh našiel **18 chýb (F1–F18), ktoré jednotkové testy nezachytili**; všetky
+boli opravené a znova overené naživo. Posledné kolo:
+
+| Chyba nájdená naživo | Oprava | Overené |
+|---|---|---|
+| Vytvorenie diskusie alebo odpovede vrátilo HTTP 400 | Autor ide do `dcterms:creator` ako `foaf:Person`, nie do `ss:creator` | naživo |
+| Balík, ktorý geometricky ležal v inom, sa do neho vnoril, hoci ich spájal len import / merge / access / use | Tieto väzby už neznamenajú vnorenie | naživo, vizuálne |
+| Zapisovacie tooly po reštarte servera padali s „Missing useridentifier token", kým sa nezavolal `ea_login` | Zapisovacie tooly sa prihlásia samé (`ensureToken`) | naživo (odpoveď bez `ea_login` → 201) |
+| Zoznamy obsahovali riadok samotnej kolekcie; alokácie zdrojov sa strácali pri odstraňovaní duplicít | Riadok kolekcie sa vynechá; alokácie majú zložený identifikátor; tagged values, alokácie, testy, zmeny a riziká nesú svoje skalárne `fields` (`value`, `role` …) | naživo |
+| `ea_build_webea_link` nevrátil nič, keď model nebol publikovaný vo WebEA | Teraz vráti `reason` | naživo |
+| Prázdny kontajner si po zrušení vnorenia ponechal starý rám | Plochá aj ELK cesta ho odstránia | naživo, vizuálne |
+| Hľadanie kroku v znalostnej báze zlyhalo na diakritike („funkčné požiadavky") | Obe strany sa normalizujú | naživo |
+| Prvky jedného typu v hierarchii rodič–potomok (požiadavka → podpožiadavky) sa umiestnili ako nesúvisiace | Hierarchia sa použije ako neviditeľná hrana pre umiestnenie | naživo, vizuálne |
+
+## S2 — Integrácia s klientskou aplikáciou
+
+**Cieľ.** Overiť server ako back end pre aplikáciu, ktorá ho volá za svojich používateľov
+a generuje celé diagramy: BPMN procesy s poolmi a dráhami, prípady použitia so scenármi a prvky
+s profilovými stereotypmi MDG. Toto je prípad, ktorý desktopový doplnok obslúžiť nevie, a ten,
+kvôli ktorému vznikol toolset priameho SQL.
+
+**Príprava.** Jeden testovací balík s BPMN diagramom procesu vnoreným pod prvkom procesu
+a prehľadom prípadov použitia v podbalíku. 16 kontrol, každá overená v databáze a potom vizuálne.
+
+| Kontrola | Výsledok | Zistenie |
+|---|---|---|
+| Profilový stereotyp (`BPMN2.0::…`, `EAREQ::…`) nastavený pri vytvorení cez OSLC | ❌ | OSLC ho prijme (201), ale uloží kvalifikované meno ako obyčajný text; väzba na MDG nevznikne, takže EA nakreslí UML box s popisom namiesto profilového tvaru. |
+| To isté cez `ea_db_set_element_properties` | ✅ | 14 zmien v jednej transakcii; EA kreslí skutočné tvary BPMN / EAREQ. |
+| Prvok vytvorený pod prvkom (rodič `el_…`) | ✅ | Uzly pod procesom, dráhy pod poolom. `ProvidedInterface`, `RequiredInterface` a `Port` sa **musia** vytvoriť pod prvkom — pod balíkom PCS vráti 400. |
+| Typ diagramu nastavený pri vytvorení | ✅ | `Analysis` a `Use Case` zostali podľa požiadavky. |
+| Diagram vnorený pod prvkom | ✅ | Cez `ea_db_set_diagram_properties`. |
+| `ea_create_connector` vráti vlastný `con_{GUID}` väzby | ✅ | Rozlíšené aj dve väzby z jednej brány. Samotné OSLC vracia URL zdrojového prvku. |
+| Typy väzieb, ktoré PCS nevytvorí (`SequenceFlow`, `trace`, `include`, `extend`) | ✅ | Vytvorené ako podporovaný typ a v jednej transakcii pretypované; EA zobrazí «include», «extend», «trace». |
+| Každý umiestnený objekt má DUID | ✅ | Potrebné, aby sa čiary pripojili k správnemu tvaru. |
+| Dráhy z explicitného `membership` a `containerOrder` | ✅ po oprave | Kroky v správnych dráhach, dráhy v zadanom poradí, tok zhora nadol cez dráhy, 6 čiar, 0 prekryvov. **Chyba:** pool bol o ~240 px vyšší než jeho dráhy → opravené, test pridaný, znova overené: pool obopína dráhy s odstupom presne 20 px. |
+| Farby a umiestnenie prvku z iného balíka | ✅ | DUID zachovaný, prvok vložený. |
+| `ea_db_draw_diagram_links` | ✅ | 4 čiary pripojené k správnym tvarom; druhý beh pridá 0 čiar a otvorí 0 transakcií. |
+| Scenáre prípadov použitia | ✅ | Záložka *Scenarios* ukáže základný a alternatívny scenár s krokmi. |
+| Ostatné kontroly čítania, presunu a štýlu (4) | ✅ | |
+
+Vizuálne potvrdené modelárom: profilové tvary (BPMN, EAREQ, rola StrategyMap), väzby
+«SequenceFlow» / «trace» / «include» / «extend», záložka scenárov, farby udalostí a pool okolo
+dráh.
+
+## S3 — Kvalita layoutu
+
+**Cieľ.** Ukázať, že layout sa meria, nie odhaduje pohľadom. Každý beh vráti scorecard vypočítaný
+z rozmerov, ktoré sa naozaj zapísali (pozri [Scorecard](../README.sk.md#scorecard)).
+
+| Diagram | Predtým | Potom | Druh |
+|---|---|---|---|
+| Pohľad ArchiMate (engine rows) | Silový layout dal prvky jednej vrstvy do štyroch výšok | Jeden riadok na vrstvu, všetky prvky 200×70, rám okolo skupiny, **0 prekryvov** | naživo, vizuálne |
+| Pohľad ArchiMate, väzba medzi nesusednými prvkami jednej vrstvy | Kreslená cez suseda: `linesThroughBoxes` = 2 | Vedená kanálom pod riadkom (ohyby 8 px od seba): **`linesThroughBoxes` = 0** | naživo, vizuálne |
+| Sekvenčný diagram | Lifeline v ľubovoľnom poradí | Lifeline v poradí prvej správy (boundary x = 30, control 270, entity 510) | naživo, vizuálne |
+| Biznis proces s dráhami | Krok 1 umiestnený pod krokom 3 | Kroky zoradené podľa toku cez všetky dráhy (x = 75 → 175 → 275 → 361 → 461), dráhy rovnako vysoké | naživo, vizuálne |
+| Pool s dráhami | Pool o ~240 px vyšší než jeho dráhy | Pool obopína dráhy, odstup 20 px | naživo, vizuálne |
+| Katalóg bez väzieb (obrazovky, testy) | Jeden pás, **pomer strán 15,5** | Zalomený blok 2×2, **pomer strán 1,86** | naživo, vizuálne |
+| Package diagram | OSLC nehlási na diagrame žiadne balíky, takže sa nič nerozložilo | Vnorenie hĺbky 1, závislosť nakreslená | naživo, vizuálne |
+
+Tvrdé kritérium `overlappingPairs` sa vynucuje, nielen hlási: layout s prekryvom sa prepočíta so
+širším rozostupom (1,5×, 2×, 2,5×) skôr, než sa čokoľvek zapíše. V behoch zaznamenaných vyššie
+bolo **0**.
+
+## S4 — Metodická znalostná báza
+
+| Kontrola | Predtým | Potom | Druh |
+|---|---|---|---|
+| Krok verejnej metodiky ArchiMate vráti len svoje pravidlá | 17 pravidiel vrátane pravidiel internej metodiky | 11 pravidiel, žiadne z inej metodiky | naživo |
+| Odstránenie metodiky nič nezanechá | Pravidlá krokov ostali ako siroty | 38 pravidiel, **0 sirôt**; pravidlo inej metodiky zostane | naživo |
+| Dve metodiky s rovnakým kľúčom kroku | Druhý seed potichu prepísal krok prvej | Seeder odmietne s chybou, ktorá uvedie obe | unit, naživo |
+| Agent sa pýta po slovensky, kľúče sú anglické | „potrebujem datovy model" nenašlo nič | Dostane sa na `data_model`; diakritika a výplňové slová sa ignorujú | naživo |
+| Vetva platformy nenesie obsah metodiky | Názvy typov a stereotypy jednej organizácie v platforme | Platforma drží len to, čo PCS prijíma (80 typov prvkov, generované z OSLC resource shape) | naživo |
+| Zmena layout pravidla sa prejaví | Layout z cache obišiel nové pravidlo | Kľúč cache obsahuje hash pravidiel | naživo |
+
+## S5 — Viac používateľov na jednom serveri
+
+| Kontrola | Výsledok | Druh |
+|---|---|---|
+| Dvaja volajúci s rôznym `X-EA-Model` súčasne si nezapisujú do modelu toho druhého | ✅ | unit, naživo (lokálne, Bun) |
+| Token volajúceho, ktorý PCS odmietne, sa vráti ako 401, nenahradí sa servisným účtom | ✅ | unit |
+| To isté na nasadení v Kubernetes | čaká | — |
+
+---
+
+## Jednotkové testy
+
+`npm test` — **254 testov v 58 sadách**, všetky prechádzajú, bez databázy aj bez PCS; v CI pri každom pushi.
+
+| Oblasť | Testy | Pokrýva |
+|---|---|---|
+| Layout | 189 | výber algoritmu, každý engine, odvodenie vnorenia, ELK kontajnery, dráhy, riadky ArchiMate, sadzba textu, scorecard |
+| Priamy SQL | 52 | zoznam povolených tabuliek, parametrizované šablóny, dávky, mapovanie výsledku transakcie, DUID, geometria, čiary, stereotypy, scenáre |
+| OSLC klient | 13 | izolácia požiadaviek, opakovanie po 401, čítanie kolekcií, zobrazované meno používateľa |
+
+Zatiaľ bez jednotkových testov: obsluha toolov v `src/tools.ts` a poskytovatelia znalostnej bázy
+v `src/rules/`. Obe sa overujú naživo v S1 a S4.
+
+## Známe obmedzenia
+
+- **ArchiMate tvary potrebujú DB toolset.** Cez samotné OSLC sa prvky kreslia ako UML boxy
+  s popisom stereotypu (pozri S2).
+- **Odvodzovanie vzťahov ArchiMate** (ArchiMate 3.1, príloha B) nie je v znalostnej báze; vzťahy
+  sa riadia aspektmi, mimo nich sa použije Association.
+- **Vodorovné dráhy** sa nezoraďujú podľa toku; zvislé áno.
+- **Rozpoznanie profilu artefaktu** je stále v kóde (`src/layout/artifact-profile.ts`), nie v znalostnej báze.
+- **Staré riadky `t_diagramlinks`** sa pri prepočítaní layoutu nemažú.
+- **Väčšina typov prvkov nemá metodické usmernenie** v ukážkovej metodike; metodika ArchiMate pokrýva svoj katalóg.
+- **`preserveElementSizes`** nevie rozlíšiť rozmery nastavené človekom od rozmerov zapísaných predošlým behom.
+- **Väzby cez medziľahlú vrstvu** (Business → Technology ponad Application) sa kreslia rovno; kanál sa používa len v rámci riadku.
+
+## Plánované scenáre
+
+| # | Scenár | Čo by meral |
+|---|---|---|
+| P1 | Zadanie v [zadanie-rezervacie.md](zadanie-rezervacie.md) od textu po hotové diagramy | pokrytie požiadaviek modelom, počet volaní toolov, čas, zásahy človeka |
+| P2 | Tá istá úloha so znalostnou bázou metodiky a bez nej | porušenia pravidiel, nesprávne typy prvkov a väzieb — výskumná otázka projektu v číslach |
+| P3 | Upgrade na Pro Cloud Server 6.5 | zmeny OSLC API, regresie toolov (PCS 6.5 mení autentifikáciu a po upgrade nespustí existujúce HTTP porty) |
+| P4 | S5 na nasadení v Kubernetes | izolácia pri skutočnej súbežnosti |

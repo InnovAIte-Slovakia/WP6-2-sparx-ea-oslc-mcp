@@ -7,6 +7,7 @@ An MCP server for Sparx Enterprise Architect through the Pro Cloud Server (PCS) 
 ## Contents
 
 - [Motivation and approach](#motivation-and-approach)
+- [Related tools](#related-tools)
 - [Architecture](#architecture)
 - [Requirements](#requirements)
 - [Install and build](#install-and-build)
@@ -135,9 +136,41 @@ silently replaced by the service account.
 | | |
 |---|---|
 | MCP tools | 80 (52 enabled by default; `db`, `raw` and `rules` toolsets opt-in) |
-| Source | about 10,400 lines of TypeScript, of which 2,800 in the layout engine and 2,400 in the knowledge base |
+| Source | about 15,400 lines of TypeScript (12,000 without comments and blank lines), of which 2,800 in the layout engine and 2,400 in the knowledge base |
 | Tests | 254, run without a database or a PCS |
 | Verified against | Sparx Pro Cloud Server 6.1.165 and 6.1.168 |
+| Live evaluation | 16 diagram types and every tool against a live PCS; 18 defects found and fixed — [docs/EVALUATION.md](docs/EVALUATION.md) |
+
+## Related tools
+
+As of October 2026 there are several MCP servers for Sparx Enterprise Architect. They differ
+mainly in where they run and how they reach the model.
+
+| | This server | [Sparx Systems Japan MCP](https://www.sparxsystems.jp/en/MCP/) | [AI Power Tools for EA](https://sparxservices.com/ai-power-tools/) | `.qea` / database readers ([1](https://github.com/mm6502/enterprise-architect-mcp), [2](https://github.com/knglumt/sparxea-mcp-server)) |
+|---|---|---|---|---|
+| Runs | as a service (Docker, Kubernetes); Streamable HTTP or stdio | inside a running EA on Windows; stdio | next to a running EA on Windows (COM); stdio | anywhere; stdio |
+| Reaches the model through | Pro Cloud Server OSLC API, optionally SQL Server | EA add-in | COM | `.qea` file or ODBC |
+| Needs | a licensed PCS with OSLC | EA (not 17.2) on Windows | EA on Windows | a file export or database access |
+| Several users on one server | yes, model and token per request | no | no | no |
+| Writes to the model | yes | yes (opt-in) | yes | no |
+| Automatic layout | own engines with a quality scorecard | the agent routes connectors | EA's built-in layout | no |
+| Diagram image for the agent | no | yes | yes | no |
+| Methodology guidance | graph knowledge base, one step at a time | prompts for UML, SysML, BPMN, ArchiMate | skills, ArchiMate rule set | no |
+| Licence | free for research, commercial by agreement | free, including commercial use | proprietary | EUPL-1.2 / MIT |
+
+Which one fits:
+
+- **One architect in their own EA on Windows** — a desktop add-in. The Sparx Systems Japan
+  server is official and free.
+- **Read-only questions over an exported model** — a `.qea` reader.
+- **A team, a web agent, or an application that models on behalf of its users** against the
+  shared repository — this server. It needs neither EA nor Windows next to the agent, and it is
+  the only one of these that writes to the model while serving several users.
+
+The two kinds complement each other: the desktop add-ins act on what the architect has open in
+EA, this server acts on the shared repository behind it.
+
+What was tested against a live server, and the results, are in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ---
 
@@ -828,7 +861,7 @@ The output includes a `scorecard` — it measures what was actually written, not
 npm test
 ```
 
-Covers the algorithm selector, the individual engines, nesting derivation, ELK container layout, text
+189 tests. They cover the algorithm selector, the individual engines, nesting derivation, ELK container layout, text
 sizing and the scorecard.
 
 ---
@@ -927,7 +960,7 @@ Available types: `attributes`, `operations`, `taggedvalues`, `tests`, `discussio
 
 ## Versions used
 
-Verified with PCS `6.1.165.3040`:
+Verified with PCS `6.1.165.3040` and `6.1.168.3080`:
 
 | Package | Version |
 |---------|---------|
