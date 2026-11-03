@@ -3,8 +3,8 @@
  * Export the ea-mcp knowledge base (every EaMcp* node and the relationships between them)
  * as a self-contained Cypher script.
  *
- *   node scripts/export-kb-cypher.mjs > kb-export.cypher
- *   cypher-shell -a bolt://host:7687 -u neo4j -p ... -f kb-export.cypher
+ *   node scripts/export-kb-cypher.mjs > kb/ea-mcp-kb.cypher
+ *   cypher-shell -a bolt://host:7687 -u neo4j -p ... -f kb/ea-mcp-kb.cypher
  *
  * Unlike a neo4j-admin dump, the script is safe to load into a SHARED database: it deletes
  * and recreates only EaMcp* nodes and leaves everything else alone. Reads EA_RULES_NEO4J_*

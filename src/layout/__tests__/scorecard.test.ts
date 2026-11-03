@@ -106,7 +106,7 @@ describe("countLinesThroughBoxes — enclosing containers", () => {
 
 
 describe("countLinesThroughBoxes — descendants of an endpoint", () => {
-  // Regression: measured on the depth-2 deployment diagram in DIAGRAM_MATRIX_TEST, where
+  // Regression: measured on the depth-2 deployment diagram in the test model, where
   // all 3 reported crossings were this and none was visible in EA. The metric measures the
   // line between box CENTRES, but EA draws it from the BORDERS — so a container's centre
   // always falls inside whatever the container holds, and every edge touching a container

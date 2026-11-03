@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { ServerConfig, ToolsetId } from "./config.js";
-import { EaPcsClient } from "./ea-client.js";
+import { EaPcsClient, type EaResponse } from "./ea-client.js";
 // Capability matrix describes operations this MCP server exposes.
 // OSLC is always available; DB branch is gated on EA_DB_SERVER.
 interface CapabilityMatrix {
@@ -20,6 +20,7 @@ interface CapabilityMatrix {
     enabled: boolean;
     moveDiagramObject: boolean;
     createModelRoot: boolean;
+    renderDiagram: boolean;
   };
 }
 import {
@@ -29,12 +30,13 @@ import {
   summarizeServiceProvider,
   xmlEscape
 } from "./ea-oslc.js";
-import { getLayoutRules, getMethodologyOverview, getRulesProvider, getStepGuidance, loadEnginePolicy, loadLayerCatalogue } from "./rules/index.js";
-import { ArtifactProfile, profileLayoutHints, resolveArtifactProfile } from "./layout/artifact-profile.js";
+import { getGraphStore, getLayoutRules, getMethodologyOverview, getRulesProvider, getStepGuidance, loadEnginePolicy, loadLayerCatalogue } from "./rules/index.js";
+import type { StepGuidance } from "./rules/index.js";
+import { ArtifactProfile, artifactProfiles, profileLayoutHints, resolveArtifactProfile } from "./layout/artifact-profile.js";
 import { enginePolicy, setEnginePolicy } from "./layout/engine-policy.js";
 import { applyExplicitMembership, deriveContainment, isContainerType, ownershipEdges, synthesiseContainment } from "./layout/containment.js";
 import { layoutHierarchical } from "./layout/elk-layout.js";
-import { buildGeometry, buildPath, buildStyle, edgeTowards } from "./layout/connector-routing.js";
+import { buildGeometry, buildPath, buildStyle, edgeTowards, spreadEnds } from "./layout/connector-routing.js";
 import { scoreLayout } from "./layout/scorecard.js";
 import { layoutRows } from "./layout/rows-layout.js";
 import { AlgorithmSelector } from "./layout/algorithm-selector.js";
@@ -44,12 +46,24 @@ import { PlanarLayoutEngine } from "./layout/planar-layout.js";
 import { SequenceLayoutEngine } from "./layout/sequence-layout.js";
 import LayoutCache from "./cache/layout-cache.js";
 import { DiagramEdge, DiagramElement } from "./types/diagram.js";
-import { createEaDbClient, DiagramObject } from "./db-client.js";
+import { createEaDbClient, DiagramObject, EaDbClient } from "./db-client.js";
+import { parseShape } from "./oslc-api.js";
+import { resolveCreateType, type CreateType } from "./platform-catalog.js";
+import { DEFAULT_TEXT_SIZING, grownToLabel, isFixedGlyph } from "./layout/text-sizing.js";
+import { platformCatalog } from "./platform-source.js";
+import { hasWriteChecks, writeProblems } from "./write-checks.js";
+import { beforeWriteNotice } from "./server-texts.js";
+import { renderDiagramPreview } from "./render/diagram-preview.js";
 import { GeometryInput, toColorRef, toEaGuid } from "./db-writes.js";
+
+interface ToolRuntimeState {
+  preferredParentResourceIdentifier?: string;
+}
 
 interface ToolRegistrationContext {
   client: EaPcsClient;
   config: ServerConfig;
+  runtimeState: ToolRuntimeState;
 }
 
 interface ToolDefinition {
@@ -82,6 +96,97 @@ function textResult(value: unknown) {
   };
 }
 
+/**
+ * What ea_rules_guidance answers for one step. A rule already in the answer (`given`) comes by
+ * code only: the platform's and a methodology's principles govern every step, and repeated in
+ * full under each step alongside they made one answer 70,000 characters.
+ */
+function stepAnswer(result: StepGuidance, includeData: boolean, given: Set<string>) {
+  return {
+    step: result.step,
+    // via tells the agent WHY each rule is in the answer: "step" governs this step directly,
+    // "requires" is a prerequisite pulled in behind one that does, "principle" binds across the
+    // whole methodology.
+    rules: result.rules.map(r => {
+      const repeated = given.has(r.rule_code);
+      given.add(r.rule_code);
+      return repeated
+        ? { rule_code: r.rule_code, rule_name: r.rule_name, via: r.via, given: "above" }
+        : {
+            rule_code: r.rule_code,
+            rule_name: r.rule_name,
+            rule_category: r.rule_category,
+            via: r.via,
+            ...(r.priority ? { priority: r.priority } : {}),
+            ...(r.rule_description ? { rule_description: r.rule_description } : {}),
+            ...(includeData ? { rule_data: r.rule_data } : {})
+          };
+    }),
+    // What to pass to the create tools: the EA type, and for a profile's element, relationship
+    // or view the stereotype that makes the server create the profile type.
+    elements: result.elements,
+    // creatable:false carries useInstead: the connector to create where PCS refuses this one.
+    connectors: result.connectors,
+    ...(result.diagram ? { diagram: result.diagram } : {}),
+    // The geometry auto_layout_diagram will apply to this step's diagram, and the rule_code
+    // carrying the numbers if they need tuning.
+    ...(result.layoutProfile ? { layoutProfile: result.layoutProfile } : {}),
+    ...(result.nextStep ? { nextStep: result.nextStep } : {}),
+    ...(result.note ? { note: result.note } : {})
+  };
+}
+
+/** As textResult, without indentation — for large answers a model reads rather than a person. */
+function compactTextResult(value: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
+}
+
+/** A schema enum of the catalogue's values — or any string, if the catalogue is empty and PCS must decide. */
+/** A plain type PCS declares, or a profile's "Profile::Name" — resolveCreateType tells them apart. */
+function catalogEnum(values: readonly string[]) {
+  return values.length
+    ? z.union([z.enum(values as [string, ...string[]]), z.string().regex(/^[^:\s]+::\S+$/)])
+    : z.string().min(1);
+}
+
+/** What a create reports about a profile type it used, so the caller sees the base PCS put it on. */
+function createdAs(type: CreateType) {
+  return type.profileType ? { createdAs: { profileType: type.profileType.pcsType, base: type.profileType.base } } : {};
+}
+
+/**
+ * The database a db tool works on: the one the caller names, else EA_DB_DATABASE, else the active
+ * PCS model — EA repositories and their PCS models carry the same name. One rule for every db
+ * tool: the older ones used to stop at EA_DB_DATABASE and answered "Database not specified" on a
+ * deployment that follows the model, while the newer ones worked.
+ */
+export function dbClientFor(
+  config: ServerConfig, pcs: Pick<EaPcsClient, "getModelName">, database?: string, password?: string
+): EaDbClient | null {
+  if (!config.db) return null;
+  return createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+}
+
+/** A picture for the model, with the facts about it as text alongside. */
+function imageResult(summary: unknown, png: Uint8Array) {
+  return {
+    content: [
+      { type: "text" as const, text: JSON.stringify(summary, null, 2) },
+      { type: "image" as const, data: Buffer.from(png).toString("base64"), mimeType: "image/png" }
+    ]
+  };
+}
+
+/** A PCS login response with the token and session cookie taken out. */
+export function withoutSessionSecrets(response: EaResponse): EaResponse {
+  const headers = Object.fromEntries(Object.entries(response.headers)
+    .map(([name, value]) => [name, /^set-cookie$|useridentifier/i.test(name) ? "***" : value]));
+  const data = typeof response.data === "string"
+    ? response.data.replace(/(<(?:\w+:)?useridentifier>)[^<]*(<\/(?:\w+:)?useridentifier>)/gi, "$1***$2")
+    : response.data;
+  return { ...response, headers, data };
+}
+
 function errorResult(toolName: string, error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return {
@@ -106,7 +211,8 @@ async function getCapabilityMatrix(config: ServerConfig): Promise<CapabilityMatr
     db: {
       enabled: dbAvailable,
       moveDiagramObject: dbAvailable,
-      createModelRoot: dbAvailable
+      createModelRoot: dbAvailable,
+      renderDiagram: dbAvailable
     }
   };
 }
@@ -191,28 +297,19 @@ async function runTypedSearch(params: {
     query
   });
 
-  return {
-    url: response.url,
-    status: response.status,
-    ...pageItems(summarizeItemsFromResponse(response, params.config), params.limit, params.offset)
-  };
-}
-
-/**
- * One page of a collection PCS returned whole. limit <= 0 means everything; otherwise the
- * result says where the next page starts so the agent never has to guess.
- */
-function pageItems<T>(all: T[], limitArg: number | undefined, offsetArg: number | undefined) {
-  const limit = limitArg ?? DEFAULT_LIST_LIMIT;
-  const offset = Math.max(0, offsetArg ?? 0);
+  const all = summarizeItemsFromResponse(response, params.config);
+  const limit = params.limit ?? DEFAULT_LIST_LIMIT;
+  const offset = Math.max(0, params.offset ?? 0);
 
   if (limit <= 0) {
-    return { total: all.length, items: all };
+    return { url: response.url, status: response.status, total: all.length, items: all };
   }
 
   const page = all.slice(offset, offset + limit);
   const nextOffset = offset + page.length;
   return {
+    url: response.url,
+    status: response.status,
     total: all.length,
     offset,
     returned: page.length,
@@ -322,29 +419,17 @@ function buildBasicResourceBody(params: {
 }
 
 /**
- * Connector types verified working on PCS 6.1.165.3040 via cf/resourcelink/:
- * 201: Aggregation, Assembly, Association, Collaboration, CommunicationPath,
- *      Connector, ControlFlow, Delegate, Dependency, Deployment, ERLink,
- *      Extension, Generalization, InformationFlow, Instantiation, InterruptFlow,
- *      Manifest, Nesting, NoteLink, ObjectFlow, Package, ProtocolConformance,
- *      ProtocolTransition, Realisation, Sequence, StateFlow, Substitution,
- *      Usage, UseCase
- * 400 (not supported): Abstraction, Composition, Include, Extend, Realization, Trace
- * Note: "Realization" returns 400 but "Realisation" (British spelling) returns 201.
+ * A cf/resourcelink/ body. `linkType` is the UML connector type the link is written under
+ * (ss:Association …); `dctermsType` is what PCS creates — the same plain type, or a profile type
+ * such as "ArchiMate3::ArchiMate_Serving(UML::Association)". Which types PCS accepts is the
+ * platform catalogue's to say, and the create tool's schema enforces it.
  */
-const KNOWN_UNSUPPORTED_CONNECTOR_TYPES: Record<string, string> = {
-  "Realization": "Use 'Realisation' (British spelling) instead — 'Realization' returns 400 on this PCS instance.",
-  "Abstraction": "Abstraction is not supported by cf/resourcelink/ on this PCS instance (returns 400).",
-  "Composition": "Composition is not supported by cf/resourcelink/ on this PCS instance (returns 400).",
-  "Include": "Include is not supported by cf/resourcelink/ on this PCS instance (returns 400).",
-  "Extend": "Extend is not supported by cf/resourcelink/ on this PCS instance (returns 400).",
-  "Trace": "Trace is not supported by cf/resourcelink/ on this PCS instance (returns 400)."
-};
-
 function buildConnectorBody(params: {
   sourceResourceIdentifier: string;
   targetResourceUrl: string;
-  connectorType: string;
+  linkType: string;
+  dctermsType: string;
+  stereotype: string | undefined;
   name: string | undefined;
   description: string | undefined;
   direction: string | undefined;
@@ -356,20 +441,19 @@ function buildConnectorBody(params: {
     );
   }
 
-  const connectorTag = params.connectorType.replace(/[^A-Za-z0-9_]/g, "");
+  const connectorTag = params.linkType.replace(/[^A-Za-z0-9_]/g, "");
   if (!connectorTag) {
     throw new Error("connectorType must contain at least one alphanumeric character.");
-  }
-
-  const unsupportedMsg = KNOWN_UNSUPPORTED_CONNECTOR_TYPES[params.connectorType];
-  if (unsupportedMsg) {
-    throw new Error(`Connector type '${params.connectorType}' is not supported: ${unsupportedMsg}`);
   }
 
   const titleXml = params.name
     ? `\n    <dcterms:title>${xmlEscape(params.name)}</dcterms:title>`
     : "";
-  const typeXml = `\n    <dcterms:type>${xmlEscape(params.connectorType)}</dcterms:type>`;
+  const typeXml = `\n    <dcterms:type>${xmlEscape(params.dctermsType)}</dcterms:type>`;
+  // The same structure an element's stereotype needs; a bare <ss:stereotype> is refused.
+  const stereotypeXml = params.stereotype
+    ? `\n    <ss:stereotype><ss:stereotypename><ss:name>${xmlEscape(params.stereotype)}</ss:name></ss:stereotypename></ss:stereotype>`
+    : "";
   const descriptionXml = params.description
     ? `\n    <dcterms:description>${xmlEscape(params.description)}</dcterms:description>`
     : "";
@@ -377,7 +461,7 @@ function buildConnectorBody(params: {
     ? `\n    <ss:direction>${xmlEscape(params.direction)}</ss:direction>`
     : "";
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<rdf:RDF xmlns:oslc_am="http://open-services.net/ns/am#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:ss="http://www.sparxsystems.com.au/oslc_am#">\n  <oslc_am:Resource>\n    <dcterms:identifier>${xmlEscape(params.sourceResourceIdentifier)}</dcterms:identifier>\n    <ss:${connectorTag} rdf:ID="ID1" rdf:resource="${xmlEscape(params.targetResourceUrl)}"/>\n  </oslc_am:Resource>\n  <rdf:Description rdf:about="#ID1">\n    <ss:useridentifier>${xmlEscape(params.userIdentifier)}</ss:useridentifier>${titleXml}${typeXml}${descriptionXml}${directionXml}\n  </rdf:Description>\n</rdf:RDF>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rdf:RDF xmlns:oslc_am="http://open-services.net/ns/am#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:ss="http://www.sparxsystems.com.au/oslc_am#">\n  <oslc_am:Resource>\n    <dcterms:identifier>${xmlEscape(params.sourceResourceIdentifier)}</dcterms:identifier>\n    <ss:${connectorTag} rdf:ID="ID1" rdf:resource="${xmlEscape(params.targetResourceUrl)}"/>\n  </oslc_am:Resource>\n  <rdf:Description rdf:about="#ID1">\n    <ss:useridentifier>${xmlEscape(params.userIdentifier)}</ss:useridentifier>${titleXml}${typeXml}${stereotypeXml}${descriptionXml}${directionXml}\n  </rdf:Description>\n</rdf:RDF>`;
 }
 
 function toAbsoluteResourceUrlByIdentifier(client: EaPcsClient, config: ServerConfig, value: string): string {
@@ -391,30 +475,6 @@ function toAbsoluteResourceUrlByIdentifier(client: EaPcsClient, config: ServerCo
   }
 
   return `${config.baseUrl}${client.getDefaultResourcePathByIdentifier(trimmed)}`;
-}
-function normalizeDiagramType(value: string | undefined): string {
-  const normalized = value?.trim().toLowerCase();
-  if (!normalized) {
-    return "Logical";
-  }
-
-  if (["class", "class diagram", "logical"].includes(normalized)) {
-    return "Logical";
-  }
-
-  if (["usecase", "use case", "use-case"].includes(normalized)) {
-    return "Use Case";
-  }
-
-  if (["state", "statechart", "state machine", "statemachine"].includes(normalized)) {
-    return "Statechart";
-  }
-
-  if (["sequence", "activity", "component", "deployment", "package", "communication", "timing"].includes(normalized)) {
-    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
-  }
-
-  return value!.trim();
 }
 function buildDiagramPlacementBody(params: {
   diagramResourceIdentifier: string;
@@ -481,6 +541,113 @@ function parseDiagramObjectIdentifierFromResourceUrl(resourceUrl: string | null)
   }
 
   return null;
+}
+
+// Nový helper - konvertuj OSLC diagram na objekty pre layout
+async function fetchDiagramObjectsFromPCS(
+  client: EaPcsClient,
+  config: ServerConfig,
+  diagramResourcePath: string
+): Promise<Array<{ ElementID: string; ElementName: string; ElementType: string }>> {
+  // Načítaj diagram detaily
+  const response = await client.request({
+    method: "GET",
+    path: diagramResourcePath
+  });
+
+  if (response.status !== 200) {
+    throw new Error(`Failed to fetch diagram: ${response.status}`);
+  }
+
+  // Parse OSLC RDF XML a extrakt linked elements
+  const linkedElements = extractLinkedElementsFromDiagram(response.data);
+  
+  // Fetchi každý element
+  const objects: Array<{ ElementID: string; ElementName: string; ElementType: string }> = [];
+  
+  for (const elementId of linkedElements) {
+    const elementPath = client.getDefaultResourcePathByIdentifier(elementId);
+    const elementResponse = await client.request({
+      method: "GET",
+      path: elementPath
+    });
+    
+    if (elementResponse.status === 200) {
+      const parsed = parseElementFromRDF(elementResponse.data);
+      objects.push({
+        ElementID: elementId,
+        ElementName: parsed.title || elementId,
+        ElementType: parsed.type || "Unknown"
+      });
+    }
+  }
+
+  return objects;
+}
+
+// Helper - extrakt linked resources z diagram RDF
+function extractLinkedElementsFromDiagram(data: unknown): string[] {
+  if (typeof data !== "string") return [];
+  
+  // Hľadaj ss:linkedresources
+  const regex = /ss:linkedresources>\s*([^<]+)\s*<\/ss:linkedresources/gi;
+  const matches = Array.from(data.matchAll(regex));
+  return matches.map(m => m[1] ? m[1].trim() : "").filter(Boolean);
+}
+
+// Helper - parse element properties z RDF
+function parseElementFromRDF(data: unknown): { title?: string; type?: string } {
+  if (typeof data !== "string") return {};
+  
+  const titleMatch = /<dcterms:title>\s*([^<]+)\s*<\/dcterms:title/i.exec(data);
+  const typeMatch = /<dcterms:type>\s*([^<]+)\s*<\/dcterms:type/i.exec(data);
+  
+  return {
+    title: titleMatch?.[1]?.trim() || "",
+    type: typeMatch?.[1]?.trim() || ""
+  };
+}
+
+function extractCreatedIdentifierFromResponse(
+  response: { headers: Record<string, string>; data: unknown },
+  config: ServerConfig,
+  preferredPrefix?: string
+): string | null {
+  const responseLike = {
+    url: "",
+    status: 0,
+    statusText: "",
+    headers: response.headers,
+    contentType: "",
+    data: response.data
+  };
+
+  const candidates: string[] = [];
+  for (const item of summarizeItemsFromResponse(responseLike, config)) {
+    if (item.guid) {
+      candidates.push(item.guid);
+    }
+    const fromUrl = parseIdentifierFromResourceUrl(item.resourceUrl);
+    if (fromUrl) {
+      candidates.push(fromUrl);
+    }
+  }
+
+  const location = response.headers.location ?? response.headers.Location ?? null;
+  const fromLocation = parseIdentifierFromResourceUrl(location);
+  if (fromLocation) {
+    candidates.push(fromLocation);
+  }
+
+  const normalizedPrefix = preferredPrefix?.toLowerCase();
+  if (normalizedPrefix) {
+    const preferred = candidates.find(value => value.toLowerCase().startsWith(normalizedPrefix));
+    if (preferred) {
+      return preferred;
+    }
+  }
+
+  return candidates.find(Boolean) ?? null;
 }
 
 function requireExplicitParentResourceIdentifier(params: {
@@ -567,13 +734,12 @@ const layoutEngines = {
 // The overlap retry ladder is policy and lives in the knowledge base — see
 // engine-policy.ts. Read per run via enginePolicy().overlapRetrySpacing.
 
-/**
- * Prepended to every create/update tool description so agents see the methodology
- * requirement directly in the tool listing, not only in the server-level instructions.
- * Keep it short — full guidance lives in serverInstructions (index.ts).
- */
-const METHODOLOGY_PREFIX =
-  "[METHODOLOGY REQUIRED] Before calling, call ea_rules_guidance with the task you are performing to get the naming, stereotype, connector and diagram-type rules that govern it. If the knowledge base is unreachable, proceed using the conventions already present in the target model and say that the methodology could not be consulted. ";
+/** Diagram preview: 1.5 px per diagram unit reads well; below 0.75 the labels get hard to read. */
+const DIAGRAM_PREVIEW_ZOOM = 1.5;
+const SMALL_TEXT_SCALE = 0.75;
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+type ToolResult = ReturnType<typeof textResult> | ReturnType<typeof imageResult> | ReturnType<typeof errorResult>;
 
 function registerTool<TSchema extends Record<string, z.ZodTypeAny> | undefined>(
   server: McpServer,
@@ -583,8 +749,8 @@ function registerTool<TSchema extends Record<string, z.ZodTypeAny> | undefined>(
     inputSchema?: TSchema;
   },
   handler: TSchema extends Record<string, z.ZodTypeAny>
-    ? (args: z.output<z.ZodObject<TSchema>>) => Promise<ReturnType<typeof textResult> | ReturnType<typeof errorResult>>
-    : () => Promise<ReturnType<typeof textResult> | ReturnType<typeof errorResult>>
+    ? (args: z.output<z.ZodObject<TSchema>>) => Promise<ToolResult>
+    : () => Promise<ToolResult>
 ) {
   const payload: { description: string; inputSchema?: Record<string, z.ZodTypeAny> } = {
     description: params.description,
@@ -697,9 +863,31 @@ function extractDiagramObjectsFromDoQuery(data: unknown): Array<{ ElementID: str
   return Array.from(deduped.values());
 }
 
+/** Package objects on a diagram (t_diagramobjects) that are not in ``known`` — OSLC omits them. */
+async function packageObjectsFromDb(
+  client: EaPcsClient, config: ServerConfig, diagramIdentifier: string,
+  known: Array<{ ElementID: string }>
+): Promise<Array<{ ElementID: string; ElementName: string; ElementType: string }>> {
+  if (!config.db?.server) return [];
+  const dbClient = createEaDbClient(config.db, config.db.database || client.getModelName() || undefined);
+  if (!dbClient) return [];
+  const seen = new Set(known.map(k => k.ElementID.toLowerCase()));
+  try {
+    const rows = await dbClient.getDiagramObjects(diagramIdentifier);
+    return rows
+      .filter(row => row.elementType === "Package" && !seen.has(String(row.elementGuid).toLowerCase()))
+      .map(row => ({ ElementID: row.elementGuid, ElementName: row.elementName || row.elementGuid,
+                     ElementType: "Package" }));
+  } catch {
+    return [];   // best effort — the layout still runs on what OSLC reported
+  } finally {
+    await dbClient.close();
+  }
+}
+
 async function getDiagramObjectsForLayout(client: EaPcsClient, config: ServerConfig, diagramIdentifier: string) {
-  // Use the verified diagramobjects/{dg_GUID}/ endpoint (returns rdfs:member with el_{GUID}).
-  // The /do/ endpoint does not work correctly on PCS 6.1.165: ss:elementid is not exposed.
+  // Pouzi overený diagramobjects/{dg_GUID}/ endpoint (vracia rdfs:member s el_{GUID})
+  // /do/ endpoint nefunguje správne na PCS 6.1.165 – ss:elementid nie je exponované
   const path = `/${client.getModelName()}/oslc/am/diagramobjects/${diagramIdentifier}/`;
 
   const response = await client.request({
@@ -708,20 +896,25 @@ async function getDiagramObjectsForLayout(client: EaPcsClient, config: ServerCon
     headers: { Accept: 'application/rdf+xml' }
   });
 
-  // diagramobjects/ returns rdfs:member > oslc_am:Resource with dcterms:identifier = el_{GUID};
-  // summarizeItemsFromResponse parses these correctly.
+  // diagramobjects/ vracia rdfs:member > oslc_am:Resource s dcterms:identifier = el_{GUID}
+  // summarizeItemsFromResponse parsuje tieto správne
   const items = summarizeItemsFromResponse(response, config)
     .filter(item => item.guid && /^el_/i.test(item.guid));
 
   if (items.length > 0) {
-    return items.map(item => ({
+    const fromOslc = items.map(item => ({
       ElementID: item.guid ?? "",
       ElementName: item.title ?? item.guid ?? "",
       ElementType: item.type ?? "Element"
     }));
+    // OSLC never reports PACKAGE objects (see the last resort below). On a diagram that mixes
+    // packages with other elements — e.g. the use-case "listbox" overview: packages framed by
+    // boundaries — the list above is non-empty, so the packages would silently drop out of the
+    // layout (and out of `membership`). Add them from t_diagramobjects when the db toolset is on.
+    return [...fromOslc, ...(await packageObjectsFromDb(client, config, diagramIdentifier, fromOslc))];
   }
 
-  // Fallback: try the /do/ query (other PCS versions)
+  // Fallback: skús /do/ query (pre iné PCS verzie)
   const fallbackPath = `/${client.getModelName()}/oslc/am/do/` +
                `?oslc.where=ss:diagramid="${diagramIdentifier}"` +
                `&oslc.select=ss:guid,ss:elementid,ss:left,ss:top,ss:right,ss:bottom,dcterms:title,dcterms:type`;
@@ -915,7 +1108,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Returns current EA PCS connection status, active model, token presence and enabled toolsets. Call this first to verify the server is correctly configured before running any other tool.",
     toolset: "status",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_status",
         {
@@ -1015,14 +1208,14 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_login",
-    description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns the token and user permissions.",
+    description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns whether a token was received and the user's permissions; the token itself stays in the server.",
     toolset: "status",
     isWrite: false,
     register(server, { client }) {
       server.registerTool(
         "ea_login",
         {
-          description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns the token and user permissions.",
+          description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns whether a token was received and the user's permissions; the token itself stays in the server.",
           inputSchema: {
             username: z.string().optional().describe("OSLC username. Defaults to EA_PCS_USERNAME."),
             password: z.string().optional().describe("OSLC password. Defaults to EA_PCS_PASSWORD.")
@@ -1036,7 +1229,9 @@ const toolDefinitions: ToolDefinition[] = [
               sessionCookieReceived: Boolean(loginResult.sessionCookie),
               strategy: loginResult.strategy,
               attempts: loginResult.attempts,
-              response: loginResult.response
+              // The token stays in the server: whoever reads the result — the model, a chat log,
+              // the LLM gateway — could otherwise act as that user.
+              response: loginResult.response && withoutSessionSecrets(loginResult.response)
             });
           } catch (error) {
             return errorResult("ea_login", error);
@@ -1116,7 +1311,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Lists all packages in the model with their identifiers and WebEA links. Use the 'where' filter to narrow by title (dcterms:title=\"MyPackage\") or parent (ss:parentresourceidentifier=\"mr_...\"). Returns pk_{GUID} identifiers needed for creating child resources.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_list_packages",
         {
@@ -1251,7 +1446,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Lists elements (Class, Component, Actor, UseCase, etc.) in the model. Use 'where' to filter by type (dcterms:type=\"Class\"), parent package (ss:parentresourceidentifier=\"pk_...\") or name. Returns el_{GUID} identifiers needed as source/target for connectors and for adding attributes/operations.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_list_elements",
         {
@@ -1304,7 +1499,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Lists diagrams in the model (Class, Sequence, Use Case, Component, etc.). Use 'where' to filter by parent package. Returns dg_{GUID} identifiers needed for placing elements on diagrams.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_list_diagrams",
         {
@@ -1357,7 +1552,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Fetches full details of a specific package by its resource path (e.g. /DemoModel/oslc/am/resource/pk_{GUID}/) or absolute URL. Returns name, description, type, parent and a WebEA link.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_get_package_details",
         {
@@ -1394,7 +1589,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Fetches full details of a specific element by its resource path or absolute URL. Returns name, type, stereotype, description, parent package and a WebEA link. Use this to inspect an element before adding attributes, operations or connectors.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_get_element_details",
         {
@@ -1431,7 +1626,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Fetches full details of a specific diagram by its resource path or absolute URL. Returns name, type, parent package and a WebEA link. Use before placing elements on a diagram to confirm its identity.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_get_diagram_details",
         {
@@ -1468,7 +1663,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "General-purpose OSLC search across all resource types. Use when you need to find packages, elements or diagrams by any criteria (name, type, stereotype, status). For type-specific searches prefer ea_list_packages, ea_list_elements or ea_list_diagrams. OSLC where syntax: ss:resourcetype=\"Element\" and dcterms:title=\"OrderService\".",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_search_items",
         {
@@ -1512,7 +1707,7 @@ const toolDefinitions: ToolDefinition[] = [
             return textResult({
               url: response.url,
               status: response.status,
-              ...pageItems(summarizeItemsFromResponse(response, config), limit, offset)
+              items: summarizeItemsFromResponse(response, config)
             });
           } catch (error) {
             return errorResult("ea_search_items", error);
@@ -1526,7 +1721,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Universal tool for fetching details of any EA resource (package, element, diagram, connector) when you already have its resource path or URL. Use ea_get_package_details, ea_get_element_details or ea_get_diagram_details for typed variants with richer output.",
     toolset: "read",
     isWrite: false,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_get_item_details",
         {
@@ -1645,14 +1840,14 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_create_package",
-    description: "Creates a new package (folder) in the EA model. Packages are used to organise elements and diagrams into logical layers (e.g. Presentation Layer, Business Logic Layer). Requires parentResourceIdentifier — use ea_find_model_roots to get mr_{GUID} for top-level packages, or ea_list_packages for nested ones.",
+    description: "Creates a new package in the EA model. Requires parentResourceIdentifier — ea_find_model_roots gives a model root's mr_{GUID}, ea_list_packages an existing package's pk_{GUID}. Which packages a model has is for the methodology to say (ea_rules_guidance).",
     toolset: "write",
     isWrite: true,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_create_package",
         {
-          description: METHODOLOGY_PREFIX + "Creates a new package (folder) in the EA model. Packages are used to organise elements and diagrams into logical layers (e.g. Presentation Layer, Business Logic Layer). Requires parentResourceIdentifier — use ea_find_model_roots to get mr_{GUID} for top-level packages, or ea_list_packages for nested ones.",
+          description: beforeWriteNotice(config.toolsets.has("rules")) + "Creates a new package in the EA model. Requires parentResourceIdentifier — ea_find_model_roots gives a model root's mr_{GUID}, ea_list_packages an existing package's pk_{GUID}. Which packages a model has is for the methodology to say (ea_rules_guidance).",
           inputSchema: {
             creationFactoryPath: z.string().min(1).optional()
               .describe("Optional override. Defaults to /{model}/oslc/am/cf/resource/, which is the factory for packages, elements AND diagrams."),
@@ -1664,7 +1859,7 @@ const toolDefinitions: ToolDefinition[] = [
             description: z.string().optional().describe("Optional package description."),
             resourceTypeUri: z.string().optional().describe("Optional package rdf:type URI."),
             stereotype: z.string().optional().describe(
-              "Stereotype, optionally profile-qualified (e.g. 'domain', 'control', 'EAREQ::FunctionalRequirement'). SET IT HERE OR NEVER — OSLC marks stereotype read-only on update, so it cannot be added afterwards."
+              "'Profile::Name' of a profile PCS declares creates that profile's own element, on the base type PCS declares for it (ea_get_resource_shape('cfprofileresource') lists them; ea_rules_guidance names the ones a methodology uses). Any other value is a plain stereotype ('domain', 'control'). SET IT HERE OR NEVER — OSLC marks stereotype read-only on update."
             ),
             alias: z.string().optional().describe("Alias shown in EA alongside the name."),
             status: z.string().optional().describe("Approved | Implemented | Mandatory | Proposed | Validated."),
@@ -1735,14 +1930,14 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_create_element",
-    description: "Creates a new element inside a package. Elements represent architectural building blocks: Class, Component, Actor, UseCase, Interface, Node, etc. After creation use ea_create_attribute and ea_create_operation to add detail, and ea_create_connector to link elements together. Returns el_{GUID} needed for all follow-up operations. Stereotype, status, priority, alias, phase, version and language can be set HERE - stereotype especially, because OSLC marks it read-only on update and it can never be added afterwards.",
+    description: "Creates a new element inside a package, or under an element. elementType is one of the element types PCS declares; a profile's element (ArchiMate, BPMN, …) is its 'Profile::Name', given as elementType or as stereotype. Returns el_{GUID}, which every follow-up needs. Stereotype, status, priority, alias, phase, version and language are set HERE — the stereotype above all, because OSLC makes it read-only once the element exists. ea_create_attribute and ea_create_operation add detail; ea_create_connector links elements.",
     toolset: "write",
     isWrite: true,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_create_element",
         {
-          description: METHODOLOGY_PREFIX + "Creates a new element inside a package. Elements represent architectural building blocks: Class, Component, Actor, UseCase, Interface, Node, etc. After creation use ea_create_attribute and ea_create_operation to add detail, and ea_create_connector to link elements together. Returns el_{GUID} needed for all follow-up operations. Stereotype, status, priority, alias, phase, version and language can be set HERE - stereotype especially, because OSLC marks it read-only on update and it can never be added afterwards.",
+          description: beforeWriteNotice(config.toolsets.has("rules")) + "Creates a new element inside a package, or under an element. elementType is one of the element types PCS declares; a profile's element (ArchiMate, BPMN, …) is its 'Profile::Name', given as elementType or as stereotype. Returns el_{GUID}, which every follow-up needs. Stereotype, status, priority, alias, phase, version and language are set HERE — the stereotype above all, because OSLC makes it read-only once the element exists. ea_create_attribute and ea_create_operation add detail; ea_create_connector links elements.",
           inputSchema: {
             creationFactoryPath: z.string().min(1).optional()
               .describe("Optional override. Defaults to /{model}/oslc/am/cf/resource/."),
@@ -1751,14 +1946,13 @@ const toolDefinitions: ToolDefinition[] = [
               .string()
               .min(1)
               .describe("Required parent resource identifier (project/package/element), for example mr_..., pk_... or el_..."),
-            elementType: z
-              .string()
+            elementType: catalogEnum(platformCatalog().elementTypes)
               .default("Class")
-              .describe("EA element type, e.g. Class, Component, Actor, UseCase, Interface, Requirement, Enumeration, Node, Sequence (a lifeline), Boundary. OSLC accepts 79 types - call ea_get_resource_shape('cfresource') for the full list. Invalid values are silently remapped, not rejected."),
+              .describe("EA element type as PCS declares it, e.g. Class, Component, Actor, UseCase, Interface, Requirement, Node, Sequence (a lifeline), Boundary. For a profile element give the profile's stereotype instead; its base type then comes from PCS."),
             description: z.string().optional().describe("Optional element description."),
             resourceTypeUri: z.string().optional().describe("Optional element rdf:type URI."),
             stereotype: z.string().optional().describe(
-              "Stereotype, optionally profile-qualified (e.g. 'domain', 'control', 'EAREQ::FunctionalRequirement'). SET IT HERE OR NEVER — OSLC marks stereotype read-only on update, so it cannot be added afterwards."
+              "'Profile::Name' of a profile element PCS declares (ea_get_resource_shape('cfprofileresource')) creates that profile's own element; any other value is a plain stereotype. Set it here — it cannot be added afterwards."
             ),
             alias: z.string().optional().describe("Alias shown in EA alongside the name."),
             status: z.string().optional().describe("Approved | Implemented | Mandatory | Proposed | Validated."),
@@ -1799,14 +1993,18 @@ const toolDefinitions: ToolDefinition[] = [
               explicitParentResourceIdentifier: parentResourceIdentifier,
               toolName: "ea_create_element"
             });
+            // A profile stereotype becomes the profile's type: sent as a plain stereotype, PCS
+            // would store a look-alike that EA does not bind to the MDG.
+            const type = resolveCreateType(platformCatalog(), "element", elementType, stereotype);
+            if ("problem" in type) return errorResult("ea_create_element", type.problem);
             const body = buildBasicResourceBody({
               name,
               description,
               parentResourceIdentifier: resolvedParentResourceIdentifier,
-              dctermsType: elementType,
+              dctermsType: type.dctermsType,
               resourceType: "Element",
               resourceTypeUri,
-              props: { stereotype, alias, status, priority, difficulty, complexity, phase, version, language, subject },
+              props: { stereotype: type.stereotype, alias, status, priority, difficulty, complexity, phase, version, language, subject },
               userIdentifier: userIdentifier ?? (await client.ensureToken())
             });
             const response = await client.request({
@@ -1819,6 +2017,7 @@ const toolDefinitions: ToolDefinition[] = [
               url: response.url,
               status: response.status,
               element: summarizeItemsFromResponse(response, config)[0] ?? null,
+              ...createdAs(type),
               raw: response.data
             });
           } catch (error) {
@@ -1829,15 +2028,44 @@ const toolDefinitions: ToolDefinition[] = [
     }
   },
   {
+    name: "ea_check_write",
+    description: "Runs this server's own checks on a write tool's arguments without writing anything — that a profile stereotype on an element, diagram or connector names a type the profile has, and that a package, element or diagram of the same name is not already under the same parent. For a client that has changes approved before they run, so a call that would be refused, or would make something twice, is caught when it is proposed.",
+    toolset: "write",
+    isWrite: false,
+    register(server, { client, config }) {
+      registerTool(
+        server,
+        "ea_check_write",
+        {
+          description:
+            "Checks a write tool's arguments the way that tool will, without writing. Returns the problems " +
+            "found (empty when the call would pass) and whether the tool has checks here at all. A create " +
+            "whose name is already taken under its parent is a problem too: the answer names the existing " +
+            "identifier. PCS may still refuse a call that passes: this covers what the server checks itself, not PCS.",
+          inputSchema: {
+            tool: z.string().min(1).describe("The write tool, e.g. ea_create_element."),
+            arguments: z.record(z.string(), z.unknown()).describe("The arguments that tool would be called with.")
+          }
+        },
+        async ({ tool, arguments: args }) => {
+          const childrenOf = async (parent: string) => summarizeItemsFromResponse(await client.request({
+            method: "GET", path: `/${client.getModelName() ?? ""}/oslc/am/nestedresources/${parent}/`
+          }), config);
+          return textResult({ tool, checked: hasWriteChecks(tool), problems: await writeProblems(tool, args, childrenOf) });
+        }
+      );
+    }
+  },
+  {
     name: "ea_create_diagram",
-    description: "Creates a new diagram inside a package. VALID diagramType values, exactly as OSLC declares them: Activity, Analysis, Collaboration, Component, CompositeStructure, Custom, Deployment, InteractionOverview, Logical, Object, Package, Sequence, Statechart, Timing, Use Case. Note the names that catch people out: a CLASS diagram is 'Logical', a STATE diagram is 'Statechart', a COMMUNICATION diagram is 'Collaboration'. An invalid value is NOT rejected - this PCS silently remaps it and still returns 201, so check ea_get_resource_shape('cfresource') if unsure. After creation use ea_add_elements_to_diagram to populate it.",
+    description: "Creates a new diagram inside a package. diagramType is one of the diagram types PCS declares; a profile's view is its 'Profile::Name' ('ArchiMate3::Application'), given as diagramType or as stereotype. Which diagram fits a task, and what belongs on it, is for the methodology to say (ea_rules_guidance names it per step). ea_add_elements_to_diagram then populates it.",
     toolset: "write",
     isWrite: true,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_create_diagram",
         {
-          description: METHODOLOGY_PREFIX + "Creates a new diagram inside a package. VALID diagramType values, exactly as OSLC declares them: Activity, Analysis, Collaboration, Component, CompositeStructure, Custom, Deployment, InteractionOverview, Logical, Object, Package, Sequence, Statechart, Timing, Use Case. Watch the naming: a CLASS diagram is 'Logical', a STATE diagram is 'Statechart', a COMMUNICATION diagram is 'Collaboration'. An invalid value is NOT rejected - this PCS silently remaps it and still returns 201. The methodology decides which diagram type fits and which elements are mandatory. After creation use ea_add_elements_to_diagram to populate it.",
+          description: beforeWriteNotice(config.toolsets.has("rules")) + "Creates a new diagram inside a package. diagramType is one of the diagram types PCS declares; a profile's view is its 'Profile::Name' ('ArchiMate3::Application'), given as diagramType or as stereotype. Which diagram fits a task, and what belongs on it, is for the methodology to say (ea_rules_guidance names it per step). ea_add_elements_to_diagram then populates it.",
           inputSchema: {
             creationFactoryPath: z.string().min(1).optional()
               .describe("Optional override. Defaults to /{model}/oslc/am/cf/resource/ — the service provider declares NO separate diagram factory, so diagrams are created through the resource one."),
@@ -1846,14 +2074,13 @@ const toolDefinitions: ToolDefinition[] = [
               .string()
               .min(1)
               .describe("Required parent resource identifier (model/project/package), for example mr_... or pk_..."),
-            diagramType: z
-              .string()
-              .default("Class")
-              .describe("EA diagram type. Must be one of: Activity, Analysis, Collaboration, Component, CompositeStructure, Custom, Deployment, InteractionOverview, Logical, Object, Package, Sequence, Statechart, Timing, Use Case. A class diagram is Logical; a state diagram is Statechart. Invalid values are silently remapped, not rejected."),
+            diagramType: catalogEnum(platformCatalog().diagramTypes)
+              .default("Logical")
+              .describe("One of the diagram types PCS declares, or a profile view's 'Profile::Name' ('ArchiMate3::Application'). EA names some UML diagrams its own way; ea_rules_guidance gives the type each step uses."),
             description: z.string().optional().describe("Optional diagram description."),
             resourceTypeUri: z.string().optional().describe("Optional diagram rdf:type URI."),
             stereotype: z.string().optional().describe(
-              "Stereotype, optionally profile-qualified (e.g. 'domain', 'control', 'EAREQ::FunctionalRequirement'). SET IT HERE OR NEVER — OSLC marks stereotype read-only on update, so it cannot be added afterwards."
+              "'Profile::Name' of a profile diagram PCS declares (ea_get_resource_shape('cfprofileresource')) creates that profile's own diagram ('ArchiMate3::Application'); any other value is a plain stereotype. Set it here — it cannot be added afterwards."
             ),
             alias: z.string().optional().describe("Alias shown in EA alongside the name."),
             status: z.string().optional().describe("Approved | Implemented | Mandatory | Proposed | Validated."),
@@ -1894,14 +2121,16 @@ const toolDefinitions: ToolDefinition[] = [
               explicitParentResourceIdentifier: parentResourceIdentifier,
               toolName: "ea_create_diagram"
             });
+            const type = resolveCreateType(platformCatalog(), "diagram", diagramType, stereotype);
+            if ("problem" in type) return errorResult("ea_create_diagram", type.problem);
             const body = buildBasicResourceBody({
               name,
               description,
               parentResourceIdentifier: resolvedParentResourceIdentifier,
-              dctermsType: normalizeDiagramType(diagramType),
+              dctermsType: type.dctermsType,
               resourceType: "Diagram",
               resourceTypeUri,
-              props: { stereotype, alias, status, priority, difficulty, complexity, phase, version, language, subject },
+              props: { stereotype: type.stereotype, alias, status, priority, difficulty, complexity, phase, version, language, subject },
               userIdentifier: userIdentifier ?? (await client.ensureToken())
             });
             const response = await client.request({
@@ -1914,6 +2143,7 @@ const toolDefinitions: ToolDefinition[] = [
               url: response.url,
               status: response.status,
               diagram: summarizeItemsFromResponse(response, config)[0] ?? null,
+              ...createdAs(type),
               raw: response.data
             });
           } catch (error) {
@@ -1928,7 +2158,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Low-level generic creation tool for any EA resource type (Package, Element, Diagram) with explicit control over dctermsType and resourceTypeUri. Use ea_create_package, ea_create_element or ea_create_diagram for simpler typed alternatives. Use this when you need a custom rdf:type URI or non-standard resource type.",
     toolset: "write",
     isWrite: true,
-    register(server, { client, config }) {
+    register(server, { client, config, runtimeState }) {
       server.registerTool(
         "ea_create_basic_resource",
         {
@@ -2013,14 +2243,14 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_create_connector",
-    description: "Creates a connector (relationship) between two EA elements via OSLC cf/resourcelink/ endpoint. Verified working on PCS 6.1. Supported types: Aggregation, Assembly, Association, Collaboration, CommunicationPath, Connector, ControlFlow, Delegate, Dependency, Deployment, ERLink, Extension, Generalization, InformationFlow, Instantiation, InterruptFlow, Manifest, Nesting, NoteLink, ObjectFlow, Package, ProtocolConformance, ProtocolTransition, Realisation (NOT Realization), Sequence, StateFlow, Substitution, Usage, UseCase.",
+    description: "Creates a relationship between two elements (OSLC cf/resourcelink/). connectorType is one of the connector types PCS can create; a profile's relationship ('ArchiMate3::ArchiMate_Serving') is its 'Profile::Name' given as stereotype, and the connector type PCS declares for it is then used. Returns the connector's con_{GUID} when the db toolset can look it up.",
     toolset: "write",
     isWrite: true,
     register(server, { client, config }) {
       server.registerTool(
         "ea_create_connector",
         {
-          description: METHODOLOGY_PREFIX + "Creates a connector (relationship) between two EA elements via OSLC cf/resourcelink/ endpoint. Verified working on PCS 6.1. Supported types: Aggregation, Assembly, Association, Collaboration, CommunicationPath, Connector, ControlFlow, Delegate, Dependency, Deployment, ERLink, Extension, Generalization, InformationFlow, Instantiation, InterruptFlow, Manifest, Nesting, NoteLink, ObjectFlow, Package, ProtocolConformance, ProtocolTransition, Realisation (NOT Realization), Sequence, StateFlow, Substitution, Usage, UseCase. NOT supported: Abstraction, Composition, Include, Extend, Realization, Trace.",
+          description: beforeWriteNotice(config.toolsets.has("rules")) + "Creates a relationship between two elements (OSLC cf/resourcelink/). connectorType is one of the connector types PCS can create; a profile's relationship ('ArchiMate3::ArchiMate_Serving') is its 'Profile::Name' given as stereotype, and the connector type PCS declares for it is then used. Returns the connector's con_{GUID} when the db toolset can look it up.",
           inputSchema: {
             sourceResourceIdentifier: z
               .string()
@@ -2030,17 +2260,24 @@ const toolDefinitions: ToolDefinition[] = [
               .string()
               .min(1)
               .describe("Target resource identifier (for example el_..., pk_...) or absolute resource URL."),
-            connectorType: z
-              .string()
+            connectorType: catalogEnum(platformCatalog().connectorTypes)
               .default("Association")
-              .describe("Connector type. Verified working: Aggregation, Assembly, Association, Collaboration, CommunicationPath, Connector, ControlFlow, Delegate, Dependency, Deployment, ERLink, Extension, Generalization, InformationFlow, Instantiation, InterruptFlow, Manifest, Nesting, NoteLink, ObjectFlow, Package, ProtocolConformance, ProtocolTransition, Realisation (NOT Realization!), Sequence, StateFlow, Substitution, Usage, UseCase. NOT supported: Abstraction, Composition, Include, Extend, Realization, Trace."),
+              .describe("EA connector type that cf/resourcelink/ creates (Realisation, British spelling). For a profile's relationship give its stereotype instead; the connector type then comes from PCS."),
+            stereotype: z.string().optional().describe(
+              "'Profile::Name' of a profile relationship PCS declares (ea_get_resource_shape('cfprofilelinktype') lists them; ea_rules_guidance names the ones a methodology uses) creates that relationship; any other value is a plain stereotype ('trace', 'include')."
+            ),
             creationFactoryPath: z
               .string()
               .optional()
               .describe("Optional connector creation factory path. Defaults to /{model}/oslc/am/cf/resourcelink/."),
             name: z.string().optional().describe("Optional connector name."),
             description: z.string().optional().describe("Optional connector notes."),
-            direction: z.string().optional().describe("Optional EA direction value."),
+            // Free text here let a model send "outgoing", which PCS refused only after the card was
+            // approved (four cards in one C4 run); the values are the ones PCS declares.
+            direction: (platformCatalog().connectorDirections.length
+              ? z.enum(platformCatalog().connectorDirections as [string, ...string[]])
+              : z.string().min(1)
+            ).optional().describe("EA connector direction. Omit it for the connector type's own default."),
             userIdentifier: z
               .string()
               .optional()
@@ -2051,6 +2288,7 @@ const toolDefinitions: ToolDefinition[] = [
           sourceResourceIdentifier,
           targetResourceIdentifier,
           connectorType,
+          stereotype,
           creationFactoryPath,
           name,
           description,
@@ -2058,10 +2296,16 @@ const toolDefinitions: ToolDefinition[] = [
           userIdentifier
         }) => {
           try {
+            const type = resolveCreateType(platformCatalog(), "connector", connectorType, stereotype);
+            if ("problem" in type) return errorResult("ea_create_connector", type.problem);
+            // A profile relationship is written under its UML base ("ArchiMate_Serving" is an Association).
+            const linkType = type.profileType?.base ?? connectorType;
             const body = buildConnectorBody({
               sourceResourceIdentifier,
               targetResourceUrl: toAbsoluteResourceUrlByIdentifier(client, config, targetResourceIdentifier),
-              connectorType,
+              linkType,
+              dctermsType: type.dctermsType,
+              stereotype: type.stereotype,
               name,
               description,
               direction,
@@ -2088,7 +2332,7 @@ const toolDefinitions: ToolDefinition[] = [
               const dbClient = createEaDbClient(config.db, config.db.database || client.getModelName() || undefined);
               if (dbClient) {
                 try {
-                  connector = await dbClient.findNewestConnector(sourceResourceIdentifier, targetGuidMatch[0], connectorType);
+                  connector = await dbClient.findNewestConnector(sourceResourceIdentifier, targetGuidMatch[0], linkType);
                   if (!connector) lookupNote = "Created, but no connector between these ends was found in t_connector.";
                 } catch (lookupError) {
                   lookupNote = `Created, but the DB read-back failed: ${lookupError instanceof Error ? lookupError.message : String(lookupError)}`;
@@ -2103,6 +2347,7 @@ const toolDefinitions: ToolDefinition[] = [
               url: response.url,
               status: response.status,
               connector,
+              ...createdAs(type),
               ...(lookupNote ? { connectorIdentity: lookupNote } : {}),
               echoedSourceResource: summarizeItemsFromResponse(response, config)[0] ?? null,
               raw: response.data
@@ -2116,7 +2361,7 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_place_on_diagram_raw",
-    description: "NOT FUNCTIONAL on PCS 6.1.165: pu/resource/ rejects ss:linkedresources (Invalid property). Use ea_add_element_to_diagram or ea_add_elements_to_diagram instead, which use the working cf/diagramobject/ endpoint. Kept for PCS versions that may accept this update path.",
+    description: "NEFUNKČNÉ na PCS 6.1.165 — pu/resource/ odmieta ss:linkedresources (Invalid property). Použite namiesto toho ea_add_element_to_diagram alebo ea_add_elements_to_diagram ktoré využívajú funkčný cf/diagramobject/ endpoint.",
     toolset: "write",
     isWrite: true,
     register(server, { client }) {
@@ -2124,7 +2369,7 @@ const toolDefinitions: ToolDefinition[] = [
         "ea_place_on_diagram_raw",
         {
           description:
-            "NOT FUNCTIONAL on PCS 6.1.165: pu/resource/ rejects ss:linkedresources. Diagram placement through this OSLC update path is not supported by that PCS version; use ea_add_elements_to_diagram.",
+            "NEFUNKČNÉ na PCS 6.1.165 — pu/resource/ odmieta ss:linkedresources. Diagram placement cez OSLC nie je podporovaný touto verziou PCS.",
           inputSchema: {
             diagramResourceIdentifier: z
               .string()
@@ -2382,7 +2627,10 @@ const toolDefinitions: ToolDefinition[] = [
                     results.push(p.created
                       ? { elementGuid: p.elementGuid, status: 201, bounds: boundsByGuid.get(p.elementGuid), via: "db",
                           ...(oslcStatus ? { oslcStatus } : {}) }
-                      : { elementGuid: p.elementGuid, status: oslcStatus ?? 409, note: p.reason ?? "Could not place" });
+                      : { elementGuid: p.elementGuid, status: oslcStatus ?? 409,
+                          note: p.reason === "Already on this diagram"
+                            ? "Already on this diagram; nothing changed. Position it with auto_layout_diagram or ea_db_move_diagram_objects."
+                            : p.reason ?? "Could not place" });
                   }
                 } catch (dbError) {
                   const msg = dbError instanceof Error ? dbError.message : String(dbError);
@@ -2404,7 +2652,15 @@ const toolDefinitions: ToolDefinition[] = [
               }
             }
 
-            return textResult({ diagramGuid, results });
+            // The bounds above are what was asked for. PCS keeps none of them, so say so where the
+            // caller reads the result, not only in the tool description: a run that skipped the
+            // layout left three diagrams of 0×0 shapes and took them for drawn.
+            const placedByOslc = results.some(r => r.status === 201 && r.via !== "db");
+            return textResult({
+              diagramGuid, results,
+              ...(placedByOslc ? { note: "PCS placed the OSLC rows at 0,0 with no size, whatever bounds were sent. " +
+                "Run auto_layout_diagram on this diagram before rendering or reviewing it." } : {})
+            });
           } catch (error) {
             return errorResult("ea_add_elements_to_diagram", error);
           }
@@ -2451,19 +2707,20 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_update_resource",
-    description: "Low-level update tool — sends RDF/XML body to the EA OSLC update endpoint (pu/resource/). Used for diagram element placement and resource property updates. Requires manual RDF body construction. Note: standard PUT is not supported by EA PCS — use this POST-based update instead.",
+    description: "Low-level update — sends an RDF/XML body to the EA OSLC update endpoint (pu/resource/), for resource properties OSLC lets you change. PCS has no PUT; this POST-based endpoint is the update.",
     toolset: "raw",
     isWrite: true,
-    register(server, { client }) {
+    register(server, { client, config }) {
       server.registerTool(
         "ea_update_resource",
         {
-          description: METHODOLOGY_PREFIX + "Low-level update — sends RDF/XML to EA OSLC update endpoint (pu/resource/). Note: standard PUT is not supported, use this POST-based update instead.",
+          description: beforeWriteNotice(config.toolsets.has("rules")) + "Low-level update — sends an RDF/XML body to the EA OSLC update endpoint (pu/resource/), for resource properties OSLC lets you change. PCS has no PUT; this POST-based endpoint is the update.",
           inputSchema: {
             updatePath: z
               .string()
               .min(1)
-              .describe("EA update endpoint path or absolute URL, for example /{model}/oslc/am/pu/resource/."),
+              .optional()
+              .describe("EA update endpoint path or absolute URL. Defaults to /{model}/oslc/am/pu/resource/ of the request's model."),
             body: z.string().min(1).describe("RDF/XML payload. POST to updatePath /{model}/oslc/am/pu/resource/ (no id in the path) and name the target in the body: <dcterms:identifier>el_{GUID}</dcterms:identifier>. Write {{useridentifier}} where the OSLC token goes — the server fills it in. Stereotype cannot be updated over OSLC (use ea_db_set_element_properties)."),
             contentType: z
               .string()
@@ -2480,7 +2737,7 @@ const toolDefinitions: ToolDefinition[] = [
             const headers = ifMatch ? { "If-Match": ifMatch } : undefined;
             const response = await client.request({
               method: "POST",
-              path: updatePath,
+              path: updatePath ?? client.getDefaultUpdatePath(),
               body: withToken(body, (await client.ensureToken())),
               contentType,
               ...(headers ? { headers } : {})
@@ -2659,41 +2916,17 @@ const toolDefinitions: ToolDefinition[] = [
               return textResult({ shape, status: response.status, error: xml.slice(0, 400) });
             }
 
-            // Parsed here rather than handed over as 20 kB of RDF: the useful part is a dozen
+            // Parsed rather than handed over as 20 kB of RDF: the useful part is a dozen
             // fields per property, and an agent should not have to parse XML to learn them.
-            const withAllowed = includeAllowedValues !== false;
-            const props: Array<Record<string, unknown>> = [];
-            for (const block of xml.split("<oslc:Property>").slice(1)) {
-              const body = block.split("</oslc:Property>")[0] ?? "";
-              const text = (tag: string): string | undefined =>
-                new RegExp("<" + tag + ">([\\s\\S]*?)</" + tag + ">").exec(body)?.[1]?.trim();
-              // oslc:occurs and friends are RDF references; the last path segment is the value.
-              const ref = (tag: string): string | undefined =>
-                new RegExp("<" + tag + ' rdf:resource="([^"]+)"').exec(body)?.[1]?.split(/[#/]/).filter(Boolean).pop();
-
-              const name = text("oslc:name");
-              if (!name) continue;
-
-              const allowed = withAllowed
-                ? [...body.matchAll(/<oslc:allowedValue>([\s\S]*?)<\/oslc:allowedValue>/g)].map(m => m[1]!.trim())
-                : [];
-              const maxSize = text("oslc:maxSize");
-              const description = text("dcterms:description");
-
-              props.push({
-                name,
-                occurs: ref("oslc:occurs"),
-                valueType: ref("oslc:valueType"),
-                readOnly: /<oslc:readOnly>true<\/oslc:readOnly>/.test(body),
-                ...(maxSize ? { maxSize: Number(maxSize) } : {}),
-                ...(description ? { description } : {}),
-                ...(allowed.length ? { allowedValues: allowed } : {})
-              });
-            }
+            // Same parser as the knowledge-base snapshot (scripts/sync-oslc-api.mjs).
+            const parsed = parseShape(shape, xml);
+            const props = includeAllowedValues !== false
+              ? parsed.properties
+              : parsed.properties.map(({ allowedValues: _v, allowedValueSets: _s, ...rest }) => rest);
 
             return textResult({
               shape,
-              title: /<dcterms:title>([\s\S]*?)<\/dcterms:title>/.exec(xml)?.[1]?.trim(),
+              title: parsed.title,
               propertyCount: props.length,
               writable: props.filter(p => !p.readOnly).map(p => p.name),
               readOnly: props.filter(p => p.readOnly).map(p => p.name),
@@ -3162,6 +3395,7 @@ const toolDefinitions: ToolDefinition[] = [
           try {
             const token = userIdentifier ?? (await client.ensureToken());
             if (!token) throw new Error("Missing useridentifier token. Run ea_login first.");
+            const classifierNameXml = classifierName ? `\n    <ss:classifiername>${xmlEscape(classifierName)}</ss:classifiername>` : "";
             const classifierIdXml = classifierResourceIdentifier ? `\n    <ss:classifierresourceidentifier>${xmlEscape(classifierResourceIdentifier)}</ss:classifierresourceidentifier>` : "";
             const defaultXml = defaultValue !== undefined ? `\n    <ss:defaultvalue>${xmlEscape(defaultValue)}</ss:defaultvalue>` : "";
             const dirXml = paramDirection ? `\n    <ss:paramdirection>${xmlEscape(paramDirection)}</ss:paramdirection>` : "";
@@ -3339,6 +3573,10 @@ const toolDefinitions: ToolDefinition[] = [
               return name;
             };
 
+            const typeXml = testType ? `\n    <ss:type>${xmlEscape(testType)}</ss:type>` : "";
+            const classTypeXml = classType ? `\n    <ss:classtype>${xmlEscape(classType)}</ss:classtype>` : "";
+            const statusXml = status ? `\n    <ss:status>${xmlEscape(status)}</ss:status>` : "";
+            const runByXml = runBy ? `\n    <ss:runby>${xmlEscape(runBy)}</ss:runby>` : "";
             const checkedByXml = checkedBy ? `\n    <ss:checkedby>${xmlEscape(checkedBy)}</ss:checkedby>` : "";
             const descXml = description ? `\n    <dcterms:description>${xmlEscape(description)}</dcterms:description>` : "";
             const body = `<?xml version="1.0" encoding="UTF-8"?>
@@ -3469,8 +3707,12 @@ const toolDefinitions: ToolDefinition[] = [
               return name;
             };
 
+            const reqByXml = requestedBy ? `\n    <ss:requestedby>${xmlEscape(requestedBy)}</ss:requestedby>` : "";
             const cmpByXml = completedBy ? `\n    <ss:completedby>${xmlEscape(completedBy)}</ss:completedby>` : "";
+            const reqOnXml = requestedOn ? `\n    <ss:requestedon>${xmlEscape(requestedOn)}</ss:requestedon>` : "";
             const cmpOnXml = completedOn ? `\n    <ss:completedon>${xmlEscape(completedOn)}</ss:completedon>` : "";
+            const statusXml = status ? `\n    <ss:status>${xmlEscape(status)}</ss:status>` : "";
+            const priorityXml = priority ? `\n    <ss:priority>${xmlEscape(priority)}</ss:priority>` : "";
             const versionXml = version ? `\n    <ss:version>${xmlEscape(version)}</ss:version>` : "";
             // Root element must match item type in lowercase (ss:issue, ss:change, ss:defect, etc.)
             const rootTag = itemType.toLowerCase();
@@ -3640,7 +3882,9 @@ const toolDefinitions: ToolDefinition[] = [
         {
           description: "Automatically layout diagram with intelligent algorithm selection",
           inputSchema: {
-            diagramIdentifier: z.string().optional().describe("Diagram identifier (dg_{GUID})"),
+            // In the schema, so a proposal carrying something else ("DemoModel", the model's name, in a P1
+            // run) is refused before it becomes a card rather than failing once approved.
+            diagramIdentifier: z.string().regex(/^dg_\S+$/i, "a diagram identifier, dg_{GUID}").optional().describe("Diagram identifier (dg_{GUID})"),
             diagramResourcePath: z.string().optional().describe("OSLC resource path or absolute URL containing dg_{GUID}"),
             diagramId: z.union([z.string(), z.number()]).optional().describe("Legacy input. Prefer diagramIdentifier = dg_{GUID}."),
             algorithm: z.enum(["auto", "dagre", "d3-force", "planar", "sequence"]).optional().describe("Layout algorithm. 'auto' = intelligent selection based on diagramType + graph metrics. 'sequence' = UML sequence diagram (lifelines horizontal). 'dagre' = layered directed graph. 'd3-force' = force-directed. 'planar' = grid."),
@@ -3649,7 +3893,7 @@ const toolDefinitions: ToolDefinition[] = [
             nodeSpacing: z.number().optional().describe("Spacing between nodes (pixels)"),
             direction: z.enum(["LR", "TB", "RL", "BT"]).optional().describe("Layout direction override. When omitted, 'auto' derives the best direction from diagramType."),
             preserveElementSizes: z.boolean().optional().describe("Keep the width/height each element already has in EA (default true). Set false to let the layout engine resize every node to a uniform box — this discards hand-tuned sizes."),
-            artifactProfile: z.enum(["auto", "requirement", "use_case", "actor_catalog", "business_process", "archimate", "generic"]).optional().describe("Which artifact this diagram is, which decides the layout style. 'auto' (default) reads it from the element composition — the EA diagram type alone is not reliable. 'generic' forces the plain graph engines."),
+            artifactProfile: z.string().min(1).optional().describe(`Which artifact this diagram is, which decides the layout style: 'auto' (default) or one of ${artifactProfiles().map(p => `'${p}'`).join(", ")}. 'auto' reads it from the element composition — the EA diagram type alone is not reliable. 'generic' forces the plain graph engines.`),
             respectExistingContainers: z.boolean().optional().describe("Lay elements out INSIDE the Boundary/Package/ActivityPartition that already encloses them, sizing each container to its contents (default true). Set false to treat every element as top-level."),
             routeConnectors: z.boolean().optional().describe("Also draw the relationships on the diagram, choosing which edge of each shape the line leaves from (default true). Connectors a person already placed are never touched. Requires the db toolset."),
             membership: z.record(z.string(), z.array(z.string().min(1))).optional().describe(
@@ -3710,7 +3954,9 @@ const toolDefinitions: ToolDefinition[] = [
             if (objects.length === 0) {
               return textResult({
                 diagramIdentifier: resolvedDiagramIdentifier,
-                warning: "Diagram has no elements placed on it yet"
+                // The model read the bare warning as "placing did not stick" and gave up on the diagram.
+                warning: "Diagram has no elements placed on it yet, so there is nothing to lay out. Place them with " +
+                  "ea_add_elements_to_diagram first, then run this tool to position them."
               });
             }
 
@@ -3827,6 +4073,13 @@ const toolDefinitions: ToolDefinition[] = [
               edges
             ));
 
+            // Install the engine policy for this run. Everything the layout decides that is
+            // a CHOICE — how a profile is recognised, container types, membership connectors,
+            // the retry ladder — comes from the knowledge base, so a new diagram type needs a
+            // rule, not a release. Installed before detection, which reads it.
+            setEnginePolicy(await loadEnginePolicy());
+            const retryLadder = enginePolicy().overlapRetrySpacing;
+
             // ── Which artifact is this, and does it want the container engine? ────
             // The caller may pin the profile; otherwise it is read from the element
             // composition, because the EA diagram type does not carry the answer (no
@@ -3846,11 +4099,6 @@ const toolDefinitions: ToolDefinition[] = [
             // recognised profiles left class, component, deployment and package diagrams
             // with their frames drawn but empty, elements scattered beside them.
             const hasContainers = elements.some(el => isContainerType(el.type));
-            // Install the engine policy for this run. Everything the layout decides that is
-            // a CHOICE — container types, membership connectors, the retry ladder — comes
-            // from the knowledge base, so a new diagram type needs a rule, not a release.
-            setEnginePolicy(await loadEnginePolicy());
-            const retryLadder = enginePolicy().overlapRetrySpacing;
 
             const selection = selector.selectAlgorithm(elements, edges, diagramTypeHint);
 
@@ -3929,7 +4177,7 @@ const toolDefinitions: ToolDefinition[] = [
             let overlapAttempts = 0;
             let overlapRemaining = 0;
             let spacingUsed = 0;
-            let rowsUsed: Array<{ layer: string; elements: number }> = [];
+            let rowsUsed: Array<{ layer: string; aspect?: string; elements: number }> = [];
             let rowsCatalogueFound = false;
 
             // A cached nested layout still needs to know which relationships are membership,
@@ -4171,7 +4419,11 @@ const toolDefinitions: ToolDefinition[] = [
             if (!useContainerEngine && !useRowsEngine) {
               for (const el of elements) {
                 if (isContainerType(el.type)) continue;   // empty frame on a flat layout — see keptSize
-                if (el.width && el.height) elementSizeById.set(el.id, { width: el.width, height: el.height });
+                if (!el.width || !el.height) continue;
+                const kept = { width: el.width, height: el.height };
+                // Kept, but still large enough for its caption (grown, never shrunk).
+                const text = profileRules.textSizing ?? DEFAULT_TEXT_SIZING;
+                elementSizeById.set(el.id, isFixedGlyph(el.type, text) ? kept : grownToLabel(kept, el.label, el.stereotype, text));
               }
             }
 
@@ -4180,7 +4432,7 @@ const toolDefinitions: ToolDefinition[] = [
             // measured when it sat on some other diagram as a component, and reusing it
             // leaves a 9-message interaction with 90-unit stubs instead of lines spanning
             // the page. Measured on a live run: aspectRatio 10.5 with the height preserved,
-            // 1.46 with it computed — and the hand-drawn reference diagrams have every
+            // 1.46 with it computed — and the hand-drawn reference model has every
             // lifeline 569 tall on a shared top. Width may still be preserved.
             const isInteraction = selectedAlgorithm === "sequence";
 
@@ -4271,6 +4523,18 @@ const toolDefinitions: ToolDefinition[] = [
                         return p ? { x: p.x, y: p.y, width: p.width ?? 120, height: p.height ?? 60 } : undefined;
                       };
 
+                      // Lines meeting one side of a box end apart (knowledge base: connectorEnds).
+                      const drawable = connectors.flatMap(conn => {
+                        const from = boxOf(String(conn.SourceID)), to = boxOf(String(conn.TargetID));
+                        const route = edgeRoutes.get(`${conn.SourceID}->${conn.TargetID}`);
+                        return conn.ConnectorId && from && to && !membershipEdges.has(`${conn.SourceID}->${conn.TargetID}`)
+                          ? [{ key: String(conn.ConnectorId), from: String(conn.SourceID), to: String(conn.TargetID),
+                               fromBox: from, toBox: to,
+                               ...(route && route.length > 2 ? { firstBend: route[1]!, lastBend: route[route.length - 2]! } : {}) }]
+                          : [];
+                      });
+                      const ends = spreadEnds(drawable, enginePolicy().connectorEnds?.sideShare ?? 0);
+
                       const newLinks: Array<{ connectorId: number; style: string; geometry: string }> = [];
                       for (const conn of connectors) {
                         const id = conn.ConnectorId;
@@ -4289,7 +4553,7 @@ const toolDefinitions: ToolDefinition[] = [
                         newLinks.push({
                           connectorId: id,
                           style: buildStyle(srcDuid, tgtDuid),
-                          geometry: buildGeometry(edgeTowards(from, firstBend ? { ...firstBend, width: 0, height: 0 } : to)),
+                          geometry: buildGeometry(edgeTowards(from, firstBend ? { ...firstBend, width: 0, height: 0 } : to), ends.get(String(id))),
                           // The bend points ELK chose to get around whatever is in the way.
                           ...(route ? { path: buildPath(route) } : {})
                         });
@@ -4460,7 +4724,15 @@ const toolDefinitions: ToolDefinition[] = [
               // Which row each layer landed in, and whether the layer catalogue was found.
               // Without it every element shares one row — say so rather than let a flat
               // result pass as a layered one.
-              ...(useRowsEngine
+              // A cached layout reads no catalogue: reported as missing, it sent the assistant of
+              // a live run inventing 35 "layer" tagged values to fix a layout that was fine.
+              ...(useRowsEngine && fromCache
+                ? {
+                    layerCatalogue: `not read — the positions came from the cache, laid out earlier with ` +
+                      `${profileRules.rows?.layerSource ?? "the profile's rules"}; forceRecompute lays it out again`
+                  }
+                : {}),
+              ...(useRowsEngine && !fromCache
                 ? {
                     rows: rowsUsed,
                     layerCatalogue: rowsCatalogueFound
@@ -4520,7 +4792,9 @@ const toolDefinitions: ToolDefinition[] = [
         {
           description: "Analyzes a diagram and recommends layout algorithm.",
           inputSchema: {
-            diagramIdentifier: z.string().optional().describe("Diagram identifier (dg_{GUID})"),
+            // In the schema, so a proposal carrying something else ("DemoModel", the model's name, in a P1
+            // run) is refused before it becomes a card rather than failing once approved.
+            diagramIdentifier: z.string().regex(/^dg_\S+$/i, "a diagram identifier, dg_{GUID}").optional().describe("Diagram identifier (dg_{GUID})"),
             diagramResourcePath: z.string().optional().describe("OSLC resource path or absolute URL containing dg_{GUID}"),
             diagramId: z.union([z.string(), z.number()]).optional().describe("Legacy input. Prefer diagramIdentifier = dg_{GUID}."),
             diagramType: z.string().optional().describe("Diagram type hint (e.g. 'sequence', 'class', 'archimate', 'erd', 'bpmn') for more accurate recommendation.")
@@ -4549,11 +4823,34 @@ const toolDefinitions: ToolDefinition[] = [
               resolvedDiagramIdentifier,
             );
 
-            const elements: DiagramElement[] = objects.map(obj => ({
-              id: String(obj.ElementID),
-              label: obj.ElementName,
-              type: obj.ElementType,
-            }));
+            // The EA type and stereotype from the DB, as auto_layout_diagram reads them: the OSLC
+            // summary has neither, and without the stereotypes this dry run called an ArchiMate
+            // view "generic" while the real run laid it out by layers.
+            const dbObjects = new Map<string, DiagramObject>();
+            let dbDiagramType = "";
+            const dbClient = dbClientFor(config, client);
+            if (dbClient) {
+              try {
+                for (const dbObj of await dbClient.getDiagramObjects(resolvedDiagramIdentifier)) {
+                  dbObjects.set(dbObj.elementGuid, dbObj);
+                  dbDiagramType ||= dbObj.diagramType;
+                }
+              } catch {
+                // The analysis still runs on the OSLC data alone.
+              } finally {
+                await dbClient.close();
+              }
+            }
+
+            const elements: DiagramElement[] = objects.map(obj => {
+              const db = dbObjects.get(String(obj.ElementID));
+              return {
+                id: String(obj.ElementID),
+                label: obj.ElementName,
+                type: db?.elementType || obj.ElementType,
+                ...(db?.elementStereotype ? { stereotype: db.elementStereotype } : {}),
+              };
+            });
 
             const edges: DiagramEdge[] = connectors.map(conn => ({
               from: String(conn.SourceID),
@@ -4569,9 +4866,10 @@ const toolDefinitions: ToolDefinition[] = [
             // recommendation naming engines that do not exist here (graphviz-circo,
             // elk-layered), and said nothing about the artifact profile or the container
             // engine, which are what actually decide the layout.
+            const effectiveDiagramType = diagramTypeHint ?? dbDiagramType;
             const detection = resolveArtifactProfile({
               elements,
-              ...(diagramTypeHint ? { diagramType: diagramTypeHint } : {})
+              ...(effectiveDiagramType ? { diagramType: effectiveDiagramType } : {})
             });
             const hints = profileLayoutHints(detection.profile);
             const selection = selector.selectAlgorithm(elements, edges, diagramTypeHint);
@@ -4688,7 +4986,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Use this to verify EA_DB_* credentials before calling other db tools.",
     toolset: "db" as ToolsetId,
     isWrite: false,
-     register(server, { config }) {
+     register(server, { config, client: pcs }) {
         server.registerTool(
           "ea_db_status",
           {
@@ -4700,7 +4998,7 @@ const toolDefinitions: ToolDefinition[] = [
                 .string()
                 .min(1)
                 .optional()
-                .describe("Database name, e.g. EA_SMART_VA. If omitted, uses EA_DB_DATABASE env var."),
+                .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
               password: z
                 .string()
                 .min(1)
@@ -4716,7 +5014,7 @@ const toolDefinitions: ToolDefinition[] = [
                   "DB not configured. Set EA_DB_SERVER and EA_DB_USER."
               });
             }
-            const client = createEaDbClient(config.db, database, password);
+            const client = dbClientFor(config, pcs, database, password);
             if (!client) {
               return textResult({ ok: false, error: "Database not specified. Provide 'database' parameter, e.g. database='EA_SMART_VA'." });
             }
@@ -4742,7 +5040,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Requires DB toolset (EA_DB_* env vars).",
     toolset: "db" as ToolsetId,
     isWrite: false,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
       server.registerTool(
         "ea_db_get_diagram_objects",
         {
@@ -4759,7 +5057,7 @@ const toolDefinitions: ToolDefinition[] = [
                .string()
                .min(1)
                .optional()
-               .describe("Database name, e.g. EA_SMART_VA. If omitted, uses EA_DB_DATABASE env var."),
+               .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
              password: z
                .string()
                .min(1)
@@ -4774,7 +5072,7 @@ const toolDefinitions: ToolDefinition[] = [
               error: "DB not configured. Set EA_DB_SERVER, EA_DB_USER, EA_DB_PASSWORD."
             });
           }
-          const client = createEaDbClient(config.db, database, password);
+          const client = dbClientFor(config, pcs, database, password);
           if (!client) {
             return textResult({
               ok: false,
@@ -4806,7 +5104,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Requires DB toolset (EA_DB_* env vars).",
     toolset: "db" as ToolsetId,
     isWrite: false,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
       server.registerTool(
         "ea_db_get_element_connectors",
         {
@@ -4819,7 +5117,7 @@ const toolDefinitions: ToolDefinition[] = [
               .min(1)
               .describe("Element identifiers, e.g. ['el_{GUID}', 'el_{GUID}']. Edges leading OUTSIDE this set are included — that is usually where the rest of the model is."),
             database: z.string().min(1).optional()
-              .describe("Database name. If omitted, uses EA_DB_DATABASE env var."),
+              .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
             password: z.string().min(1).optional()
               .describe("DB password. If omitted, uses EA_DB_PASSWORD env var.")
           }
@@ -4828,7 +5126,7 @@ const toolDefinitions: ToolDefinition[] = [
           if (!config.db) {
             return textResult({ ok: false, error: "DB not configured. Set EA_DB_SERVER." });
           }
-          const client = createEaDbClient(config.db, database, password);
+          const client = dbClientFor(config, pcs, database, password);
           if (!client) {
             return textResult({ ok: false, error: "Database not specified. Provide 'database'." });
           }
@@ -4861,7 +5159,7 @@ const toolDefinitions: ToolDefinition[] = [
       "sequence messages carry. Requires DB toolset (EA_DB_* env vars).",
     toolset: "db" as ToolsetId,
     isWrite: false,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
       server.registerTool(
         "ea_db_get_diagram_links",
         {
@@ -4870,7 +5168,7 @@ const toolDefinitions: ToolDefinition[] = [
           inputSchema: {
             diagramGuid: z.string().min(1).describe("Diagram identifier, e.g. dg_{GUID}."),
             database: z.string().min(1).optional()
-              .describe("Database name. If omitted, uses EA_DB_DATABASE env var."),
+              .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
             password: z.string().min(1).optional()
               .describe("DB password. If omitted, uses EA_DB_PASSWORD env var.")
           }
@@ -4879,7 +5177,7 @@ const toolDefinitions: ToolDefinition[] = [
           if (!config.db) {
             return textResult({ ok: false, error: "DB not configured. Set EA_DB_SERVER." });
           }
-          const client = createEaDbClient(config.db, database, password);
+          const client = dbClientFor(config, pcs, database, password);
           if (!client) {
             return textResult({ ok: false, error: "Database not specified. Provide 'database'." });
           }
@@ -4906,7 +5204,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Faster than loading all objects when you only need counts.",
     toolset: "db" as ToolsetId,
     isWrite: false,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
        server.registerTool(
          "ea_db_get_diagram_stats",
          {
@@ -4922,7 +5220,7 @@ const toolDefinitions: ToolDefinition[] = [
                .string()
                .min(1)
                .optional()
-               .describe("Database name, e.g. EA_SMART_VA. If omitted, uses EA_DB_DATABASE env var."),
+               .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
              password: z
                .string()
                .min(1)
@@ -4937,7 +5235,7 @@ const toolDefinitions: ToolDefinition[] = [
                error: "DB not configured. Set EA_DB_SERVER, EA_DB_USER, EA_DB_PASSWORD."
              });
            }
-           const client = createEaDbClient(config.db, database, password);
+           const client = dbClientFor(config, pcs, database, password);
            if (!client) {
              return textResult({
                ok: false,
@@ -4958,6 +5256,75 @@ const toolDefinitions: ToolDefinition[] = [
   },
 
   {
+    name: "ea_db_render_diagram",
+    description:
+      "Draws a diagram as a picture, straight from the repository, so you can SEE what you built: elements in " +
+      "the wrong lane or frame, a connector that detours around half the canvas, a label that does not fit, a " +
+      "view that is technically overlap-free but does not read. Call it after auto_layout_diagram or after " +
+      "placing elements. It is a schematic, not EA's own rendering — no profile icons, themes or EA fonts — but " +
+      "every position, size, frame and connector route is exactly what EA reads, so a defect in the picture is " +
+      "a defect in the model. Read-only. Requires the db toolset.",
+    toolset: "db",
+    isWrite: false,
+    register(server, { config, client: pcs }) {
+      registerTool(
+        server,
+        "ea_db_render_diagram",
+        {
+          description:
+            "Schematic picture (PNG) of a diagram from repository geometry — check a layout visually. Read-only.",
+          inputSchema: {
+            diagramGuid: z.string().min(1).describe("Diagram identifier, dg_{GUID}."),
+            format: z
+              .enum(["png", "svg"])
+              .default("png")
+              .describe("png (default) returns an image you can look at; svg returns the drawing as markup."),
+            maxEdge: z
+              .number()
+              .int()
+              .min(400)
+              .max(4096)
+              .default(1600)
+              .describe("Longest side of the PNG in pixels. Large diagrams are scaled down to fit; raise it when text comes out too small."),
+            database: z.string().min(1).optional().describe("Database name. Defaults to the active model."),
+            password: z.string().min(1).optional()
+          }
+        },
+        async ({ diagramGuid, format, maxEdge, database, password }) => {
+          if (!config.db) return errorResult("ea_db_render_diagram", "DB toolset not configured (EA_DB_*).");
+          const db = dbClientFor(config, pcs, database, password);
+          if (!db) return errorResult("ea_db_render_diagram", "Database not specified.");
+          try {
+            const preview = await renderDiagramPreview(db, diagramGuid, { format, zoom: DIAGRAM_PREVIEW_ZOOM, maxEdge });
+            const summary = {
+              diagramGuid: preview.diagram.diagramGuid,
+              name: preview.diagram.name,
+              diagramType: preview.diagram.diagramType,
+              drawn: preview.drawn,
+              ...(preview.skipped.objects || preview.skipped.links ? { skipped: preview.skipped } : {}),
+              canvas: preview.canvas,
+              ...(preview.png
+                ? { image: { width: preview.png.width, height: preview.png.height, scale: round2(preview.png.scale) } }
+                : {}),
+              ...(preview.png && preview.png.scale < SMALL_TEXT_SCALE
+                ? { hint: `Scaled to ${round2(preview.png.scale)}x to fit ${maxEdge}px; raise maxEdge (up to 4096) if labels are hard to read.` }
+                : {}),
+              note: "Schematic preview drawn from t_diagramobjects / t_diagramlinks, not EA's rendering."
+            };
+            return preview.png
+              ? imageResult(summary, preview.png.png)
+              : textResult({ ...summary, svg: preview.svg });
+          } catch (error) {
+            return errorResult("ea_db_render_diagram", error);
+          } finally {
+            await db.close();
+          }
+        }
+      );
+    }
+  },
+
+  {
     name: "ea_db_move_diagram_object",
     description:
       "Moves / resizes a single diagram object in MS SQL t_diagramobjects. " +
@@ -4966,7 +5333,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Changes are visible after EA refreshes the diagram.",
     toolset: "db" as ToolsetId,
     isWrite: true,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
        server.registerTool(
          "ea_db_move_diagram_object",
          {
@@ -4989,7 +5356,7 @@ const toolDefinitions: ToolDefinition[] = [
                .string()
                .min(1)
                .optional()
-               .describe("Database name, e.g. EA_SMART_VA. If omitted, uses EA_DB_DATABASE env var."),
+               .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
              password: z
                .string()
                .min(1)
@@ -5004,7 +5371,7 @@ const toolDefinitions: ToolDefinition[] = [
                error: "DB not configured. Set EA_DB_SERVER and EA_DB_USER."
              });
            }
-           const client = createEaDbClient(config.db, database, password);
+           const client = dbClientFor(config, pcs, database, password);
            if (!client) {
              return textResult({
                ok: false,
@@ -5059,7 +5426,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Ideal for applying auto-layout results to an entire diagram.",
     toolset: "db" as ToolsetId,
     isWrite: true,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
        server.registerTool(
          "ea_db_move_diagram_objects",
          {
@@ -5091,7 +5458,7 @@ const toolDefinitions: ToolDefinition[] = [
                .string()
                .min(1)
                .optional()
-               .describe("Database name, e.g. EA_SMART_VA. If omitted, uses EA_DB_DATABASE env var."),
+               .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
              password: z
                .string()
                .min(1)
@@ -5106,7 +5473,7 @@ const toolDefinitions: ToolDefinition[] = [
                error: "DB not configured. Set EA_DB_SERVER and EA_DB_USER."
              });
            }
-           const client = createEaDbClient(config.db, database, password);
+           const client = dbClientFor(config, pcs, database, password);
            if (!client) {
              return textResult({
                ok: false,
@@ -5170,7 +5537,7 @@ const toolDefinitions: ToolDefinition[] = [
       "Requires DB toolset (EA_DB_* env vars). EA must reload the project to see the new root.",
     toolset: "db" as ToolsetId,
     isWrite: true,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
        server.registerTool(
          "ea_db_create_model_root",
          {
@@ -5198,7 +5565,7 @@ const toolDefinitions: ToolDefinition[] = [
                .string()
                .min(1)
                .optional()
-               .describe("Database name, e.g. EA_SMART_VA. If omitted, uses EA_DB_DATABASE env var."),
+               .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
              password: z
                .string()
                .min(1)
@@ -5213,7 +5580,7 @@ const toolDefinitions: ToolDefinition[] = [
                error: "DB not configured. Set EA_DB_SERVER and EA_DB_USER."
              });
            }
-           const client = createEaDbClient(config.db, database, password);
+           const client = dbClientFor(config, pcs, database, password);
            if (!client) {
              return textResult({
                ok: false,
@@ -5249,7 +5616,7 @@ const toolDefinitions: ToolDefinition[] = [
     description: "Sets fill, line and font colour of elements on a diagram. Colours are given as #RRGGBB and converted to EA's own encoding. Existing style is merged, never replaced.",
     toolset: "db",
     isWrite: true,
-    register(server, { config }) {
+    register(server, { config, client: pcs }) {
       registerTool(
         server,
         "ea_db_style_diagram_objects",
@@ -5272,7 +5639,7 @@ const toolDefinitions: ToolDefinition[] = [
                  lineColor?: string | undefined; fontColor?: string | undefined }>;
                  database?: string | undefined; password?: string | undefined }) => {
           if (!config.db) return errorResult("ea_db_style_diagram_objects", "DB toolset not configured (EA_DB_*).");
-          const client = createEaDbClient(config.db, database, password);
+          const client = dbClientFor(config, pcs, database, password);
           if (!client) return errorResult("ea_db_style_diagram_objects", "Could not create DB client.");
           try {
             // EA stores colour as a COLORREF (red + green*256 + blue*65536 — the reverse of
@@ -5340,7 +5707,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ diagramGuid, placeMissing, items, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_set_diagram_geometry", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_set_diagram_geometry", "Database not specified.");
           try {
             const inputs: GeometryInput[] = (items as any[]).map((it: any) => {
@@ -5408,7 +5775,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ diagramGuid, redraw, excludeTypes, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_draw_diagram_links", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_draw_diagram_links", "Database not specified.");
           try {
             const r = await db.drawDiagramLinks(diagramGuid, { redraw: !!redraw, excludeTypes: excludeTypes ?? [] });
@@ -5461,7 +5828,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ items, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_set_element_properties", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_set_element_properties", "Database not specified.");
           try {
             const r = await db.setElementProperties(items);
@@ -5522,7 +5889,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ connectorGuids, between, amongElements, matchType, matchName, set, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_set_connector_properties", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_set_connector_properties", "Database not specified.");
           try {
             const targets = await db.resolveConnectors({ connectorGuids, between, amongElements, matchType, matchName });
@@ -5572,7 +5939,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ diagramGuid, diagramType, parentElementGuid, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_set_diagram_properties", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_set_diagram_properties", "Database not specified.");
           try {
             const r = await db.setDiagramProperties(diagramGuid, { diagramType, parentElementGuid });
@@ -5624,7 +5991,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ items, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_set_use_case_scenarios", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_set_use_case_scenarios", "Database not specified.");
           try {
             const r = await db.setUseCaseScenarios(items);
@@ -5668,7 +6035,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ elementGuids, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_get_elements", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_get_elements", "Database not specified.");
           try {
             const elements = await db.getElements(elementGuids);
@@ -5713,7 +6080,7 @@ const toolDefinitions: ToolDefinition[] = [
         },
         async ({ packageGuids, siblingsOfPackage, objectType, stereotype, nameLike, limit, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_find_elements", "DB toolset not configured (EA_DB_*).");
-          const db = createEaDbClient(config.db, database || config.db.database || pcs.getModelName() || undefined, password);
+          const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_find_elements", "Database not specified.");
           try {
             const r = await db.findElements({ packageGuids, siblingsOfPackage, objectType, stereotype, nameLike, limit });
@@ -5757,10 +6124,23 @@ const toolDefinitions: ToolDefinition[] = [
             ),
             includeData: z.boolean().optional().describe(
               "Include each rule's full rule_data payload. Default true — the payload is the actionable part."
+            ),
+            methodology: z.string().min(1).optional().describe(
+              "Key of the methodology the task follows (from the overview), when the user names one — 'by ADM', " +
+              "'per TOGAF'. Without it the best-matching step of any methodology is taken."
+            ),
+            alongside: z.array(z.string().min(1)).optional().describe(
+              "Methodologies to apply together with the step's own, by key (from the overview) — e.g. when the user " +
+              "asks for an architecture 'by <method> with ArchiMate principles'. Their steps on the same layers come " +
+              "back under `alongside`, each with its rules. Omit to get the ones the step's methodology names as its " +
+              "defaults; pass [] for none."
             )
           }
         },
-        async (args: { task?: string | undefined; includeData?: boolean | undefined }) => {
+        async (args: {
+          task?: string | undefined; includeData?: boolean | undefined;
+          methodology?: string | undefined; alongside?: string[] | undefined;
+        }) => {
           try {
             const store = getRulesProvider();
             if (!store) {
@@ -5786,7 +6166,7 @@ const toolDefinitions: ToolDefinition[] = [
             }
 
             const includeData = args.includeData ?? true;
-            const result = await getStepGuidance(args.task);
+            const result = await getStepGuidance(args.task, args.methodology);
 
             if (!result.found) {
               return textResult({
@@ -5798,35 +6178,35 @@ const toolDefinitions: ToolDefinition[] = [
               });
             }
 
-            return textResult({
+            // The steps of the other methodologies on the same layers, each a full answer of its
+            // own. The step's own methodology leads: where the two disagree, it decides — the
+            // caller says so to the user rather than choosing silently.
+            const graph = getGraphStore();
+            const pairing = graph && result.step
+              ? await graph.alongside(result.step.key, args.alongside ?? null)
+              : { methodology: null, steps: [] };
+            const others = await Promise.all(pairing.steps.map(other => getStepGuidance(other.step, other.methodology)));
+            const given = new Set<string>();
+            const own = stepAnswer(result, includeData, given);
+            const alongside = pairing.steps.map((other, i) => ({
+              methodology: other.methodology,
+              sharedLayers: other.sharedLayers,
+              ...stepAnswer(others[i]!, includeData, given)
+            }));
+
+            // Unindented: this answer is the methodology itself, read whole by a model, and
+            // indentation doubled its size.
+            return compactTextResult({
               backend: store.backend,
               asked: args.task,
               found: true,
-              step: result.step,
-              // via tells the agent WHY each rule is in the answer: "step" governs this
-              // step directly, "requires" is a prerequisite pulled in behind one that
-              // does, "principle" binds across the whole methodology.
-              rules: result.rules.map(r => ({
-                rule_code: r.rule_code,
-                rule_name: r.rule_name,
-                rule_category: r.rule_category,
-                via: r.via,
-                ...(r.priority ? { priority: r.priority } : {}),
-                ...(r.rule_description ? { rule_description: r.rule_description } : {}),
-                ...(includeData ? { rule_data: r.rule_data } : {})
-              })),
-              // The EA type to actually pass to ea_create_element — not always the name
-              // the methodology uses for it.
-              elements: result.elements,
-              // creatable:false carries useInstead: this PCS rejects some ArchiMate
-              // relation names outright, and the fallback is what makes the rule usable.
-              connectors: result.connectors,
-              ...(result.diagram ? { diagram: result.diagram } : {}),
-              // The geometry auto_layout_diagram will apply to this step's diagram, and
-              // the rule_code carrying the numbers if they need tuning.
-              ...(result.layoutProfile ? { layoutProfile: result.layoutProfile } : {}),
-              ...(result.nextStep ? { nextStep: result.nextStep } : {}),
-              ...(result.note ? { note: result.note } : {})
+              ...own,
+              ...(alongside.length ? {
+                leads: pairing.methodology,
+                alongside,
+                combining: "Apply the step above and the alongside steps together. Where they disagree, the leading " +
+                  "methodology decides; tell the user about the disagreement instead of resolving it silently."
+              } : {})
             });
           } catch (error) {
             return errorResult("ea_rules_guidance", error);
@@ -5985,24 +6365,43 @@ const toolDefinitions: ToolDefinition[] = [
   }
 ];
 
+/**
+ * The server as one tool definition registers on it: every tool it registers says whether it
+ * changes the model (MCP readOnlyHint), from the definition's isWrite. A client that runs read
+ * tools without asking — the bundled assistant — checks this rather than trusting its own list.
+ */
+function annotating(server: McpServer, definition: ToolDefinition): McpServer {
+  return new Proxy(server, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (property !== "registerTool") return typeof value === "function" ? value.bind(target) : value;
+      return (name: string, config: { annotations?: Record<string, unknown> }, callback: unknown) =>
+        (target.registerTool as (...args: unknown[]) => unknown)(
+          name, { ...config, annotations: { readOnlyHint: !definition.isWrite, ...config.annotations } }, callback);
+    },
+  });
+}
+
 export function registerEnabledTools(
   server: McpServer,
-  context: ToolRegistrationContext
+  context: Omit<ToolRegistrationContext, "runtimeState">
 ): { enabledTools: string[] } {
+  const runtimeState: ToolRuntimeState = {};
+  const runtimeContext: ToolRegistrationContext = { ...context, runtimeState };
 
   const enabledDefinitions = toolDefinitions.filter(definition => {
-    if (context.config.readOnlyMode && definition.isWrite) {
+    if (runtimeContext.config.readOnlyMode && definition.isWrite) {
       return false;
     }
-    if (context.config.rulesReadOnly && definition.toolset === "rules" && definition.isWrite) {
+    if (runtimeContext.config.rulesReadOnly && definition.toolset === "rules" && definition.isWrite) {
       return false;
     }
 
-    return context.config.toolsets.has(definition.toolset);
+    return runtimeContext.config.toolsets.has(definition.toolset);
   });
 
   for (const definition of enabledDefinitions) {
-    definition.register(server, context);
+    definition.register(annotating(server, definition), runtimeContext);
   }
 
   return {

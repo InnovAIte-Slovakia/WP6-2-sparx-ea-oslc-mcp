@@ -4,15 +4,9 @@
   "version": "3.1",
   "source": "ArchiMate 3.1 Specification, The Open Group (C197). Encodes the standard itself; no organisation's interpretation.",
   "classification": "public — safe to publish",
-  "standards": [
-    "ArchiMate 3.1"
-  ],
-  "description": "The ArchiMate standard as a walkable methodology: one step per viewpoint, each naming the ArchiMate element types and relationships that viewpoint uses. The element catalogue, the relationship rules and how to create either in EA through this server are principles every step carries (ARCHIMATE-EA-001, ARCHIMATE-REL-001). The full element catalogue (ARCHIMATE-CAT-001) is not handed to every step — it is what the layout engine reads to put each element in its layer's row; fetch it with ea_rules_get when you need all of it. Layers are declared in that catalogue rather than as shared layer nodes, so seeding this beside another methodology changes nothing of the other's.",
-  "principles": [
-    "ARCHIMATE-EA-001",
-    "ARCHIMATE-REL-001",
-    "ARCHIMATE-VIEW-001"
-  ],
+  "standards": ["ArchiMate 3.1"],
+  "description": "The ArchiMate standard as a walkable methodology: one step per viewpoint, each naming the ArchiMate element types, relationships and view type it uses — as the ArchiMate3 profile types PCS declares, so what is created is the MDG's own element, relationship and view, not a look-alike. How to create them is a principle every step carries (ARCHIMATE-EA-001), as are the relationship rules (ARCHIMATE-REL-001). Each step names the ArchiMate layers it covers; another methodology's step on the same layer (TOGAF phase C, an organisation's application architecture) can draw on this one through them. The full element catalogue (ARCHIMATE-CAT-001) is what the layout engine reads to put each element in its layer's row.",
+  "principles": ["ARCHIMATE-EA-001", "ARCHIMATE-REL-001", "ARCHIMATE-VIEW-001"],
   "workflows": [
     {
       "key": "archimate_views",
@@ -26,10 +20,22 @@
           "aliases": ["archimate motivation", "motivation view", "requirements realization", "motivacny pohlad", "motivacia archimate"],
           "goal": "Show why the architecture is what it is: the stakeholders, the drivers and assessments behind their concerns, the goals and outcomes they want, and the principles, requirements and constraints that follow. Every requirement should trace to a goal.",
           "rules": ["ARCHIMATE-VP-MOTIVATION"],
-          "elements": ["class", "requirement", "constraint", "boundary"],
-          "connectors": ["realization_us", "realisation", "dependency", "association", "aggregation"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_Assessment",
+            "ArchiMate3::ArchiMate_Constraint",
+            "ArchiMate3::ArchiMate_Driver",
+            "ArchiMate3::ArchiMate_Goal",
+            "ArchiMate3::ArchiMate_Meaning",
+            "ArchiMate3::ArchiMate_Outcome",
+            "ArchiMate3::ArchiMate_Principle",
+            "ArchiMate3::ArchiMate_Requirement",
+            "ArchiMate3::ArchiMate_Stakeholder",
+            "ArchiMate3::ArchiMate_Value"
+          ],
+          "connectors": ["ArchiMate3::ArchiMate_Aggregation", "ArchiMate3::ArchiMate_Association", "ArchiMate3::ArchiMate_Influence", "ArchiMate3::ArchiMate_Realization"],
+          "produces": "ArchiMate3::Motivation",
+          "layoutProfile": "archimate",
+          "layers": ["Motivation"]
         },
         {
           "key": "am_capability_map",
@@ -38,10 +44,23 @@
           "aliases": ["capability map", "mapa schopnosti", "archimate strategy", "strategicky pohlad"],
           "goal": "Show what the enterprise is able to do, independent of organisation and systems: capabilities nested in their parents, the resources behind them, and the value streams they enable.",
           "rules": ["ARCHIMATE-VP-CAPABILITY"],
-          "elements": ["class", "boundary"],
-          "connectors": ["aggregation", "composition", "serving", "usage", "realization_us", "realisation", "association"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_Capability",
+            "ArchiMate3::ArchiMate_CourseOfAction",
+            "ArchiMate3::ArchiMate_Outcome",
+            "ArchiMate3::ArchiMate_Resource",
+            "boundary"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Aggregation",
+            "ArchiMate3::ArchiMate_Association",
+            "ArchiMate3::ArchiMate_Composition",
+            "ArchiMate3::ArchiMate_Realization",
+            "ArchiMate3::ArchiMate_Serving"
+          ],
+          "produces": "ArchiMate3::Business",
+          "layoutProfile": "archimate",
+          "layers": ["Strategy"]
         },
         {
           "key": "am_business_process_view",
@@ -50,10 +69,26 @@
           "aliases": ["business process cooperation", "archimate business process", "archimate procesny pohlad"],
           "goal": "Show how business processes follow and feed one another, which actors and roles perform them, which events start them and which business objects they use.",
           "rules": ["ARCHIMATE-VP-BUSINESS-PROCESS"],
-          "elements": ["actor", "class", "event", "interface"],
-          "connectors": ["triggering", "control_flow", "flow_am", "information_flow", "assignment", "association", "access_am", "object_flow", "serving", "usage"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_BusinessActor",
+            "ArchiMate3::ArchiMate_BusinessEvent",
+            "ArchiMate3::ArchiMate_BusinessFunction",
+            "ArchiMate3::ArchiMate_BusinessObject",
+            "ArchiMate3::ArchiMate_BusinessProcess",
+            "ArchiMate3::ArchiMate_BusinessRole",
+            "ArchiMate3::ArchiMate_BusinessService"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Access",
+            "ArchiMate3::ArchiMate_Assignment",
+            "ArchiMate3::ArchiMate_Flow",
+            "ArchiMate3::ArchiMate_Realization",
+            "ArchiMate3::ArchiMate_Serving",
+            "ArchiMate3::ArchiMate_Triggering"
+          ],
+          "produces": "ArchiMate3::Business",
+          "layoutProfile": "archimate",
+          "layers": ["Business"]
         },
         {
           "key": "am_application_cooperation",
@@ -62,72 +97,201 @@
           "aliases": ["application cooperation", "aplikacna spolupraca", "archimate aplikacny pohlad", "archimate integracia"],
           "goal": "Show the application landscape: components, the services and interfaces they expose, which component uses which service, and the data objects that pass between them.",
           "rules": ["ARCHIMATE-VP-APP-COOPERATION"],
-          "elements": ["component", "interface", "class", "boundary"],
-          "connectors": ["serving", "usage", "flow_am", "information_flow", "realization_us", "realisation", "assignment", "association", "access_am", "object_flow", "composition", "aggregation"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_ApplicationCollaboration",
+            "ArchiMate3::ArchiMate_ApplicationComponent",
+            "ArchiMate3::ArchiMate_ApplicationFunction",
+            "ArchiMate3::ArchiMate_ApplicationInterface",
+            "ArchiMate3::ArchiMate_ApplicationService",
+            "ArchiMate3::ArchiMate_DataObject",
+            "boundary"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Access",
+            "ArchiMate3::ArchiMate_Aggregation",
+            "ArchiMate3::ArchiMate_Assignment",
+            "ArchiMate3::ArchiMate_Composition",
+            "ArchiMate3::ArchiMate_Flow",
+            "ArchiMate3::ArchiMate_Realization",
+            "ArchiMate3::ArchiMate_Serving"
+          ],
+          "produces": "ArchiMate3::Application",
+          "layoutProfile": "archimate",
+          "layers": ["Application"]
+        },
+        {
+          "key": "am_information_structure",
+          "name": "ArchiMate information structure view",
+          "order": 5,
+          "aliases": ["information structure", "data view", "archimate data", "datovy pohlad", "informacna struktura", "datovy model archimate"],
+          "goal": "Show the information the enterprise uses as a structure: business objects and how they compose and specialise one another, the data objects that realise them, and the artifacts that store them.",
+          "rules": ["ARCHIMATE-VP-INFO-STRUCTURE"],
+          "elements": [
+            "ArchiMate3::ArchiMate_Artifact",
+            "ArchiMate3::ArchiMate_BusinessObject",
+            "ArchiMate3::ArchiMate_Contract",
+            "ArchiMate3::ArchiMate_DataObject",
+            "ArchiMate3::ArchiMate_Meaning",
+            "ArchiMate3::ArchiMate_Representation"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Aggregation",
+            "ArchiMate3::ArchiMate_Association",
+            "ArchiMate3::ArchiMate_Composition",
+            "ArchiMate3::ArchiMate_Realization",
+            "ArchiMate3::ArchiMate_Specialization"
+          ],
+          "produces": "ArchiMate3::Application",
+          "layoutProfile": "archimate",
+          "layers": ["Business", "Application", "Technology"]
         },
         {
           "key": "am_layered_view",
           "name": "ArchiMate layered view",
-          "order": 5,
+          "order": 6,
           "aliases": ["archimate", "layered view", "vrstvovy pohlad", "archimate prehlad", "archimate overview"],
           "goal": "Give the overview across layers: which business processes and roles are served by which application services, which components realize those services, and what technology they run on. One or two elements per concept per layer.",
           "rules": ["ARCHIMATE-VP-LAYERED", "ARCHIMATE-REL-002"],
-          "elements": ["actor", "class", "component", "interface", "node", "execution_environment", "artifact", "boundary"],
-          "connectors": ["serving", "usage", "realization_us", "realisation", "assignment", "association", "access_am", "object_flow", "composition", "aggregation"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_ApplicationComponent",
+            "ArchiMate3::ArchiMate_ApplicationInterface",
+            "ArchiMate3::ArchiMate_ApplicationService",
+            "ArchiMate3::ArchiMate_Artifact",
+            "ArchiMate3::ArchiMate_BusinessActor",
+            "ArchiMate3::ArchiMate_BusinessObject",
+            "ArchiMate3::ArchiMate_BusinessProcess",
+            "ArchiMate3::ArchiMate_BusinessRole",
+            "ArchiMate3::ArchiMate_BusinessService",
+            "ArchiMate3::ArchiMate_DataObject",
+            "ArchiMate3::ArchiMate_Node",
+            "ArchiMate3::ArchiMate_SystemSoftware",
+            "ArchiMate3::ArchiMate_TechnologyService",
+            "boundary"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Access",
+            "ArchiMate3::ArchiMate_Aggregation",
+            "ArchiMate3::ArchiMate_Assignment",
+            "ArchiMate3::ArchiMate_Composition",
+            "ArchiMate3::ArchiMate_Realization",
+            "ArchiMate3::ArchiMate_Serving"
+          ],
+          "produces": "ArchiMate3::Application",
+          "layoutProfile": "archimate",
+          "layers": ["Business", "Application", "Technology"]
         },
         {
           "key": "am_application_usage",
           "name": "ArchiMate application usage view",
-          "order": 6,
+          "order": 7,
           "aliases": ["application usage", "vyuzitie aplikacii", "archimate application usage"],
           "goal": "Show which applications the business depends on: the application services that serve business processes and roles, and the data objects that realize business objects.",
           "rules": ["ARCHIMATE-VP-APP-USAGE", "ARCHIMATE-REL-002"],
-          "elements": ["actor", "class", "component", "interface"],
-          "connectors": ["serving", "usage", "realization_us", "realisation", "access_am", "object_flow", "assignment", "association"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_ApplicationComponent",
+            "ArchiMate3::ArchiMate_ApplicationInterface",
+            "ArchiMate3::ArchiMate_ApplicationService",
+            "ArchiMate3::ArchiMate_BusinessActor",
+            "ArchiMate3::ArchiMate_BusinessObject",
+            "ArchiMate3::ArchiMate_BusinessProcess",
+            "ArchiMate3::ArchiMate_BusinessRole",
+            "ArchiMate3::ArchiMate_DataObject"
+          ],
+          "connectors": ["ArchiMate3::ArchiMate_Access", "ArchiMate3::ArchiMate_Assignment", "ArchiMate3::ArchiMate_Realization", "ArchiMate3::ArchiMate_Serving"],
+          "produces": "ArchiMate3::Application",
+          "layoutProfile": "archimate",
+          "layers": ["Business", "Application"]
         },
         {
           "key": "am_technology_usage",
           "name": "ArchiMate technology usage view",
-          "order": 7,
+          "order": 8,
           "aliases": ["technology usage", "vyuzitie technologii", "archimate technology usage"],
           "goal": "Show which technology services the application components depend on, and which artifacts realize them. Model only the technology the specification constrains.",
           "rules": ["ARCHIMATE-VP-TECH-USAGE", "ARCHIMATE-REL-002"],
-          "elements": ["component", "class", "node", "device", "execution_environment", "interface", "artifact"],
-          "connectors": ["serving", "usage", "realization_us", "realisation", "assignment", "association", "access_am", "object_flow"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_ApplicationComponent",
+            "ArchiMate3::ArchiMate_ApplicationProcess",
+            "ArchiMate3::ArchiMate_Artifact",
+            "ArchiMate3::ArchiMate_DataObject",
+            "ArchiMate3::ArchiMate_Device",
+            "ArchiMate3::ArchiMate_Node",
+            "ArchiMate3::ArchiMate_SystemSoftware",
+            "ArchiMate3::ArchiMate_TechnologyInterface",
+            "ArchiMate3::ArchiMate_TechnologyService"
+          ],
+          "connectors": ["ArchiMate3::ArchiMate_Access", "ArchiMate3::ArchiMate_Assignment", "ArchiMate3::ArchiMate_Realization", "ArchiMate3::ArchiMate_Serving"],
+          "produces": "ArchiMate3::Technology",
+          "layoutProfile": "archimate",
+          "layers": ["Application", "Technology"]
         },
         {
           "key": "am_implementation_deployment",
           "name": "ArchiMate implementation and deployment view",
-          "order": 8,
+          "order": 9,
           "aliases": ["implementation and deployment", "archimate deployment", "archimate nasadenie"],
           "goal": "Show how the applications are deployed: which artifact realizes which component, and on which node, device or system software it runs, connected by which paths and networks.",
           "rules": ["ARCHIMATE-VP-IMPL-DEPLOY", "ARCHIMATE-REL-002"],
-          "elements": ["component", "artifact", "node", "device", "execution_environment", "class", "boundary"],
-          "connectors": ["realization_us", "realisation", "assignment", "association", "composition", "aggregation"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_ApplicationComponent",
+            "ArchiMate3::ArchiMate_Artifact",
+            "ArchiMate3::ArchiMate_CommunicationNetwork",
+            "ArchiMate3::ArchiMate_Device",
+            "ArchiMate3::ArchiMate_Equipment",
+            "ArchiMate3::ArchiMate_Facility",
+            "ArchiMate3::ArchiMate_Node",
+            "ArchiMate3::ArchiMate_Path",
+            "ArchiMate3::ArchiMate_SystemSoftware"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Aggregation",
+            "ArchiMate3::ArchiMate_Assignment",
+            "ArchiMate3::ArchiMate_Association",
+            "ArchiMate3::ArchiMate_Composition",
+            "ArchiMate3::ArchiMate_Realization"
+          ],
+          "produces": "ArchiMate3::Technology",
+          "layoutProfile": "archimate",
+          "layers": ["Application", "Technology", "Physical"]
         },
         {
           "key": "am_migration_view",
           "name": "ArchiMate implementation and migration view",
-          "order": 9,
+          "order": 10,
           "aliases": ["migration", "roadmap", "migracia", "implementacia a migracia", "archimate migration"],
           "goal": "Show the roadmap: the plateaus from baseline to target, the gaps between them, and the work packages and deliverables that close each gap.",
           "rules": ["ARCHIMATE-VP-MIGRATION"],
-          "elements": ["class", "event", "actor"],
-          "connectors": ["triggering", "control_flow", "realization_us", "realisation", "association", "assignment", "composition", "aggregation"],
-          "produces": "class_diagram",
-          "layoutProfile": "archimate"
+          "elements": [
+            "ArchiMate3::ArchiMate_BusinessActor",
+            "ArchiMate3::ArchiMate_BusinessRole",
+            "ArchiMate3::ArchiMate_Deliverable",
+            "ArchiMate3::ArchiMate_Gap",
+            "ArchiMate3::ArchiMate_ImplementationEvent",
+            "ArchiMate3::ArchiMate_Plateau",
+            "ArchiMate3::ArchiMate_WorkPackage"
+          ],
+          "connectors": [
+            "ArchiMate3::ArchiMate_Aggregation",
+            "ArchiMate3::ArchiMate_Assignment",
+            "ArchiMate3::ArchiMate_Association",
+            "ArchiMate3::ArchiMate_Composition",
+            "ArchiMate3::ArchiMate_Realization",
+            "ArchiMate3::ArchiMate_Triggering"
+          ],
+          "produces": "ArchiMate3::Implementation",
+          "layoutProfile": "archimate",
+          "layers": ["Implementation & Migration"]
         }
       ]
     }
+  ],
+  "layers": [
+    { "name": "Motivation", "question": "why — stakeholders, drivers, goals, principles, requirements" },
+    { "name": "Strategy", "question": "what the enterprise intends to be able to do — capabilities, resources, value streams" },
+    { "name": "Business", "question": "who does what for whom — actors, roles, processes, services, business objects" },
+    { "name": "Application", "question": "which applications support the business, with which services and data" },
+    { "name": "Technology", "question": "what the applications run on — nodes, system software, networks, artifacts" },
+    { "name": "Physical", "question": "the physical world — equipment, facilities, material, distribution networks" },
+    { "name": "Implementation & Migration", "question": "how change is delivered — work packages, deliverables, plateaus, gaps" }
   ]
 }

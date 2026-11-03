@@ -1,0 +1,31 @@
+# The modelling assistant with everything it needs: its UI and API here, ea-mcp and the
+# knowledge base from the repository's own compose file. The LLM is reached through an
+# existing LiteLLM proxy (LITELLM_* in .env), not started here.
+#
+#   cp .env.example .env        # LiteLLM address, key and model; EA model
+#   docker compose up --build   # http://localhost:8080
+#
+# ea-mcp reads ../.env as usual (PCS, SQL Server, Neo4j). Seed the knowledge base once, so the
+# assistant gets its prompts and the methodology: see ../README.md, "Rules toolset".
+include:
+  - ../docker-compose.yml
+
+services:
+  assistant-api:
+    build: ./api
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      EA_MCP_URL: http://ea-mcp:3003/mcp
+    depends_on:
+      - ea-mcp
+    restart: unless-stopped
+
+  assistant-web:
+    build: ./web
+    ports:
+      - "8080:80"
+    depends_on:
+      - assistant-api
+    restart: unless-stopped

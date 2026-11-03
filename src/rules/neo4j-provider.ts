@@ -28,8 +28,11 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import neo4j, { Driver } from "neo4j-driver";
-import { RuleDoc, RulesProvider } from "./types.js";
+import { PlatformFacts, RuleDoc, RulesProvider } from "./types.js";
+import type { OslcApiSnapshot } from "../oslc-api.js";
 import {
+  AlongsideStep,
+  AssistantPackSeed,
   LayoutPackSeed,
   PlatformSeed,
   SeedCounts,
@@ -47,6 +50,16 @@ import {
  * would give the agent `{stereotype: null, notes: null}` on every element — noise that
  * reads as "explicitly none" rather than "not specified".
  */
+/** An OSLC property node back as the snapshot has it: nulls dropped, the value sets un-JSON'd. */
+function storedProperty(stored: Record<string, unknown>): OslcApiSnapshot["shapes"][string]["properties"][number] {
+  const { allowedValueSets, maxSize, ...rest } = stripNulls(stored) as Record<string, unknown>;
+  return {
+    ...(maxSize !== undefined ? { maxSize: asNumber(maxSize) } : {}),
+    ...(rest as unknown as OslcApiSnapshot["shapes"][string]["properties"][number]),
+    ...(typeof allowedValueSets === "string" ? { allowedValueSets: JSON.parse(allowedValueSets) } : {}),
+  };
+}
+
 function stripNulls<T extends object>(obj: T): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null && v !== undefined)) as Partial<T>;
 }
@@ -84,7 +97,7 @@ interface StoredRow {
   updated_at?: string;
 }
 
-/** Diacritics folded away ("é" → "e"): step matching compares both sides in this form. */
+/** "požiadavky" → "poziadavky": step matching compares both sides in this form. */
 export function stripDiacritics(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
@@ -257,6 +270,44 @@ export class Neo4jRulesProvider implements RulesProvider {
     return all.find(r => r.rule_code === ruleCode) ?? null;
   }
 
+  /**
+   * The OSLC snapshot as seeded (seedOslcApi), put back together, and the connector types the
+   * platform catalogue marks as not creatable. Null when no snapshot has been seeded.
+   */
+  async platformFacts(): Promise<PlatformFacts | null> {
+    const [api] = await this.run<{ product: string; version: string | null; model: string | null; repository: string | null }>(
+      `MATCH (:EaMcpPlatform)-[:HAS_OSLC_API]->(api:EaMcpOslcApi)
+       RETURN api.product AS product, api.version AS version, api.model AS model, api.repository AS repository LIMIT 1`, {});
+    if (!api) return null;
+    const shapes = await this.run<{ key: string; title: string | null; describes: string | null; properties: Record<string, unknown>[] }>(
+      `MATCH (:EaMcpPlatform)-[:HAS_OSLC_API]->(:EaMcpOslcApi)-[:HAS_SHAPE]->(s:EaMcpOslcShape)
+       OPTIONAL MATCH (s)-[:HAS_PROPERTY]->(p:EaMcpOslcProperty)
+       RETURN s.key AS key, s.title AS title, s.describes AS describes, collect(properties(p)) AS properties`, {});
+    const capabilities = await this.run<{ kind: "creation" | "query"; title: string; path: string; shapes: string[] }>(
+      `MATCH (:EaMcpPlatform)-[:HAS_OSLC_API]->(:EaMcpOslcApi)-[:HAS_CAPABILITY]->(c:EaMcpOslcCapability)
+       OPTIONAL MATCH (c)-[:USES_SHAPE]->(s:EaMcpOslcShape)
+       RETURN c.kind AS kind, c.title AS title, c.path AS path, collect(s.key) AS shapes`, {});
+    const uncreatable = await this.run<{ eaType: string }>(
+      `MATCH (:EaMcpPlatform)-[:HAS_CONNECTOR_TYPE]->(c:EaMcpConnectorType)
+       WHERE c.creatable = false AND c.eaType IS NOT NULL RETURN DISTINCT c.eaType AS eaType`, {});
+    return {
+      oslcApi: {
+        product: api.product,
+        ...(api.version ? { version: api.version } : {}),
+        ...(api.model ? { model: api.model } : {}),
+        ...(api.repository ? { repository: api.repository } : {}),
+        capabilities,
+        shapes: Object.fromEntries(shapes.map(s => [s.key, {
+          name: s.key,
+          ...(s.title ? { title: s.title } : {}),
+          ...(s.describes ? { describes: s.describes } : {}),
+          properties: s.properties.map(storedProperty),
+        }])),
+      },
+      uncreatableConnectorTypes: uncreatable.map(c => c.eaType),
+    };
+  }
+
   async categories(): Promise<string[]> {
     const all = await this.list();
     return [...new Set(all.map(r => r.rule_category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -356,24 +407,72 @@ export class Neo4jRulesProvider implements RulesProvider {
    * Realization" against a PCS that rejects `Realization` is worse than useless, so the
    * creatable form travels with the rule that names it.
    */
-  async step(phrase: string): Promise<StepGuidance> {
+  /**
+   * The methodology a step belongs to, and the steps of other methodologies on its layers, best
+   * first, at most `perMethodology` from each. `methodologies` names the others; null means the
+   * ones the step's own methodology is applied with by default (MethodologySeed.alongside).
+   */
+  async alongside(stepKey: string, methodologies: string[] | null, perMethodology = 2): Promise<{
+    methodology: string | null; steps: AlongsideStep[];
+  }> {
+    const [own] = await this.run<{ methodology: string; defaults: string[] | null }>(
+      `MATCH (:EaMcpStep {key: $stepKey})<-[:HAS_STEP]-(:EaMcpWorkflow)<-[:HAS_WORKFLOW]-(m:EaMcpMethodology)
+       RETURN m.key AS methodology, m.alongside AS defaults LIMIT 1`, { stepKey });
+    const keys = (methodologies ?? own?.defaults ?? []).filter(k => k !== own?.methodology);
+    if (keys.length === 0) return { methodology: own?.methodology ?? null, steps: [] };
+    const rows = await this.run<AlongsideStep & { rank: unknown; total: unknown }>(
+      `MATCH (s:EaMcpStep {key: $stepKey})
+       CALL (s) {
+         MATCH (s)-[r:PAIRS_WITH]->(o:EaMcpStep)
+         RETURN o, r.rank AS rank
+         UNION
+         MATCH (s)-[:IN_LAYER]->(:EaMcpLayer)<-[:IN_LAYER]-(o:EaMcpStep)
+         WHERE NOT EXISTS { (s)-[:PAIRS_WITH]->(o) }
+         RETURN o, 1000000 AS rank
+       }
+       MATCH (o)<-[:HAS_STEP]-(:EaMcpWorkflow)<-[:HAS_WORKFLOW]-(m:EaMcpMethodology)
+       WHERE m.key IN $keys AND o <> s
+       OPTIONAL MATCH (s)-[:IN_LAYER]->(l:EaMcpLayer)<-[:IN_LAYER]-(o)
+       WITH m, o, rank, collect(DISTINCT l.name) AS shared
+       OPTIONAL MATCH (o)-[:IN_LAYER]->(ol:EaMcpLayer)
+       WITH m, o, rank, shared, count(ol) AS total
+       RETURN m.key AS methodology, o.key AS step, o.name AS name, shared AS sharedLayers, rank, total
+       ORDER BY rank ASC, size(shared) DESC, total ASC, o.order ASC`,
+      { stepKey, keys });
+    // The pairings the methodology names come first, in its order. Then the layer match: most
+    // layers in common, then the most focused step — an application step pairs with the
+    // application view before the layered view that also touches the application.
+    const taken = new Map<string, number>();
+    const steps = rows.filter(r => {
+      const n = taken.get(r.methodology) ?? 0;
+      taken.set(r.methodology, n + 1);
+      return n < perMethodology;
+    }).map(({ total: _total, rank: _rank, ...step }) => step);
+    return { methodology: own?.methodology ?? null, steps };
+  }
+
+  async step(phrase: string, methodology?: string): Promise<StepGuidance> {
     // The phrase comes out of a user prompt, so it arrives as prose — "spravit sequence
     // diagram z use case", not "sequence_diagram". Matching on raw CONTAINS misses that
     // entirely (underscore vs space), so both sides are normalised to spaced lowercase
     // and, failing a substring hit, scored on how many of the step's own key words the
     // phrase mentions. Content words only: "diagram" and "model" appear in nearly every
     // step name and would make any phrase match everything.
-    // Diacritics are dropped too: aliases are authored without them, while a prompt typed
-    // with diacritics matched nothing — measured live.
+    // Diacritics are dropped too: aliases are authored plain ("poziadavky"), while a
+    // Slovak prompt arrives as "požiadavky" and matched nothing — measured live.
     const norm = (s: string) => stripDiacritics(s).toLowerCase().replace(/[_\-/]+/g, " ").replace(/\s+/g, " ").trim();
     const GENERIC = new Set(["diagram", "model", "architecture", "and", "the"]);
     const phraseNorm = norm(phrase);
     const phraseTokens = phraseNorm.split(" ").filter(t => t.length > 2);
 
     const stepRows = await this.run<{
-      key: string; name: string; order: unknown; goal: string; workflow?: string; score: unknown;
+      key: string; name: string; order: unknown; goal: string; workflow?: string; methodology?: string; score: unknown;
     }>(
+      // Scoped to one methodology when the caller names it: "application architecture" is a
+      // step of several, and the user's "by ADM" decides which one is meant.
       `MATCH (s:EaMcpStep)
+       WHERE $methodology IS NULL
+          OR EXISTS { (:EaMcpMethodology {key: $methodology})-[:HAS_WORKFLOW]->(:EaMcpWorkflow)-[:HAS_STEP]->(s) }
        WITH s,
             replace(replace(toLower(s.key), '_', ' '), '-', ' ') AS keyNorm,
             replace(replace(toLower(s.name), '/', ' '), '-', ' ') AS nameNorm
@@ -400,12 +499,12 @@ export class Neo4jRulesProvider implements RulesProvider {
        // A partial word match only counts when the phrase covers most of the key.
        WITH s, direct + CASE WHEN coverage >= 50 THEN coverage ELSE 0 END AS score
        WHERE score > 0
-       OPTIONAL MATCH (w:EaMcpWorkflow)-[:HAS_STEP]->(s)
+       OPTIONAL MATCH (m:EaMcpMethodology)-[:HAS_WORKFLOW]->(w:EaMcpWorkflow)-[:HAS_STEP]->(s)
        RETURN s.key AS key, s.name AS name, s.order AS order, s.goal AS goal,
-              w.key AS workflow, score AS score
+              w.key AS workflow, m.key AS methodology, score AS score
        ORDER BY score DESC, s.order
        LIMIT 1`,
-      { phraseNorm, generic: [...GENERIC], phraseTokens }
+      { phraseNorm, generic: [...GENERIC], phraseTokens, methodology: methodology ?? null }
     );
 
     const found = stepRows[0];
@@ -490,17 +589,17 @@ export class Neo4jRulesProvider implements RulesProvider {
       this.run<ConnectorTypeSeed & { useInstead?: ConnectorTypeSeed }>(
         `MATCH (:EaMcpStep {key: $stepKey})-[:USES_CONNECTOR]->(c:EaMcpConnectorType)
          OPTIONAL MATCH (c)-[:FALLS_BACK_TO]->(alt:EaMcpConnectorType)
-         RETURN c.key AS key, c.name AS name, c.eaType AS eaType,
+         RETURN c.key AS key, c.name AS name, c.eaType AS eaType, c.stereotype AS stereotype,
                 c.creatable AS creatable, c.meaning AS meaning,
                 CASE WHEN alt IS NULL THEN NULL ELSE
-                  {key: alt.key, name: alt.name, eaType: alt.eaType,
+                  {key: alt.key, name: alt.name, eaType: alt.eaType, stereotype: alt.stereotype,
                    creatable: alt.creatable, meaning: alt.meaning} END AS useInstead
          ORDER BY c.name`,
         { stepKey }
       ),
       this.run<DiagramTypeSeed>(
         `MATCH (:EaMcpStep {key: $stepKey})-[:PRODUCES]->(d:EaMcpDiagramType)
-         RETURN d.key AS key, d.name AS name, d.eaType AS eaType,
+         RETURN d.key AS key, d.name AS name, d.eaType AS eaType, d.stereotype AS stereotype,
                 d.viewpoint AS viewpoint, d.notes AS notes
          LIMIT 1`,
         { stepKey }
@@ -530,6 +629,7 @@ export class Neo4jRulesProvider implements RulesProvider {
       step: {
         key: found.key, name: found.name, order: asNumber(found.order), goal: found.goal,
         ...(found.workflow ? { workflow: found.workflow } : {}),
+        ...(found.methodology ? { methodology: found.methodology } : {}),
       },
       rules: ruleRows.map(row => {
         const doc = toRuleDoc(row);
@@ -617,6 +717,89 @@ export class Neo4jRulesProvider implements RulesProvider {
   }
 
   /**
+   * Replace the platform's OSLC API snapshot. Wholesale, in one transaction: the snapshot is
+   * what the server declared, nothing curated hangs off it, and a property the server
+   * stopped publishing must not linger as if it were still accepted.
+   */
+  private async seedOslcApi(platformKey: string, api: OslcApiSnapshot): Promise<{ shapes: number; properties: number }> {
+    const shapes = Object.values(api.shapes).map(shape => ({
+      key: shape.name,
+      title: shape.title ?? null,
+      describes: shape.describes ?? null,
+      properties: shape.properties.map(p => ({
+        key: `${shape.name}.${p.name}`,
+        name: p.name,
+        occurs: p.occurs ?? null,
+        required: p.required,
+        readOnly: p.readOnly,
+        valueType: p.valueType ?? null,
+        maxSize: p.maxSize ?? null,
+        description: p.description ?? null,
+        valueShape: p.valueShape ?? null,
+        range: p.range ?? null,
+        allowedValues: p.allowedValues ?? null,
+        allowedValuesFrom: p.allowedValuesFrom ?? null,
+        // Neo4j cannot store a list of maps; the grouping is kept as JSON for whoever needs it.
+        allowedValueSets: p.allowedValueSets ? JSON.stringify(p.allowedValueSets) : null,
+      })),
+    }));
+    const capabilities = api.capabilities.map(c => ({
+      key: `${c.kind} ${c.path}`, kind: c.kind, title: c.title, path: c.path, shapes: c.shapes,
+    }));
+
+    const session = this.getDriver().session({ database: this.opts.database, defaultAccessMode: neo4j.session.WRITE });
+    try {
+      await session.executeWrite(async tx => {
+        await tx.run(
+          `MATCH (:EaMcpPlatform {key: $platformKey})-[:HAS_OSLC_API]->(api:EaMcpOslcApi)
+           OPTIONAL MATCH (api)-[:HAS_CAPABILITY|HAS_SHAPE]->(n)
+           OPTIONAL MATCH (n)-[:HAS_PROPERTY]->(prop:EaMcpOslcProperty)
+           DETACH DELETE prop, n, api`,
+          { platformKey }
+        );
+        await tx.run(
+          `MATCH (p:EaMcpPlatform {key: $platformKey})
+           CREATE (p)-[:HAS_OSLC_API]->(:EaMcpOslcApi {
+             key: $platformKey, product: $product, version: $version, model: $model, repository: $repository
+           })`,
+          {
+            platformKey, product: api.product, version: api.version ?? null,
+            model: api.model ?? null, repository: api.repository ?? null,
+          }
+        );
+        await tx.run(
+          `MATCH (api:EaMcpOslcApi {key: $platformKey})
+           UNWIND $shapes AS s
+           CREATE (api)-[:HAS_SHAPE]->(shape:EaMcpOslcShape {key: s.key, name: s.key, title: s.title, describes: s.describes})
+           WITH shape, s UNWIND s.properties AS p
+           CREATE (shape)-[:HAS_PROPERTY]->(prop:EaMcpOslcProperty)
+           SET prop = p`,
+          { platformKey, shapes }
+        );
+        await tx.run(
+          `MATCH (api:EaMcpOslcApi {key: $platformKey})-[:HAS_SHAPE]->(:EaMcpOslcShape)-[:HAS_PROPERTY]->(prop)
+           WHERE prop.valueShape IS NOT NULL
+           MATCH (api)-[:HAS_SHAPE]->(target:EaMcpOslcShape {key: prop.valueShape})
+           CREATE (prop)-[:VALUE_SHAPE]->(target)`,
+          { platformKey }
+        );
+        await tx.run(
+          `MATCH (api:EaMcpOslcApi {key: $platformKey})
+           UNWIND $capabilities AS c
+           CREATE (api)-[:HAS_CAPABILITY]->(cap:EaMcpOslcCapability {key: c.key, kind: c.kind, title: c.title, path: c.path})
+           WITH api, cap, c UNWIND c.shapes AS shapeName
+           MATCH (api)-[:HAS_SHAPE]->(shape:EaMcpOslcShape {key: shapeName})
+           CREATE (cap)-[:USES_SHAPE]->(shape)`,
+          { platformKey, capabilities }
+        );
+      });
+    } finally {
+      await session.close();
+    }
+    return { shapes: shapes.length, properties: shapes.reduce((n, s) => n + s.properties.length, 0) };
+  }
+
+  /**
    * Write the whole knowledge base — platform facts, layout policy, and zero or more
    * methodologies — in one pass.
    *
@@ -629,6 +812,7 @@ export class Neo4jRulesProvider implements RulesProvider {
    *   (:EaMcpRoot)
    *     ├─[:HAS_PLATFORM]→    (:EaMcpPlatform)      facts about Sparx PCS — publishable
    *     ├─[:HAS_LAYOUT]→      (:EaMcpLayoutPack)    layout policy and profiles — publishable
+   *     ├─[:HAS_ASSISTANT]→   (:EaMcpAssistantPack) assistant prompts (MCP prompts) — publishable
    *     └─[:HAS_METHODOLOGY]→ (:EaMcpMethodology)   0..N, each removable
    *
    * A methodology OWNS its rules, workflow, steps and layers. It REFERENCES the element,
@@ -640,8 +824,9 @@ export class Neo4jRulesProvider implements RulesProvider {
    * touches another.
    */
   async seedKnowledgeBase(input: {
-    platform?: { seed: PlatformSeed; rules: RuleDoc[] } | undefined;
+    platform?: { seed: PlatformSeed; rules: RuleDoc[]; oslcApi?: OslcApiSnapshot | undefined } | undefined;
     layout?: { seed: LayoutPackSeed; rules: RuleDoc[] } | undefined;
+    assistant?: { seed: AssistantPackSeed; rules: RuleDoc[] } | undefined;
     methodologies?: Array<{ seed: MethodologySeed; rules: RuleDoc[] }> | undefined;
   }): Promise<SeedCounts> {
     await this.ensureConstraints();
@@ -651,9 +836,10 @@ export class Neo4jRulesProvider implements RulesProvider {
     );
 
     const counts: SeedCounts = {
-      platform: null, layout: null, methodologies: [],
+      platform: null, layout: null, assistant: null, methodologies: [],
       elementTypes: 0, connectorTypes: 0, diagramTypes: 0,
       layoutProfiles: 0, layers: 0, rules: 0, workflows: 0, steps: 0,
+      oslcShapes: 0, oslcProperties: 0,
     };
 
     // ── Root ───────────────────────────────────────────────────────────────
@@ -700,7 +886,8 @@ export class Neo4jRulesProvider implements RulesProvider {
       await this.run(
         `UNWIND $connectors AS c
          MERGE (n:EaMcpConnectorType {key: c.key})
-         SET n.name = c.name, n.eaType = c.eaType, n.creatable = c.creatable, n.meaning = c.meaning
+         SET n.name = c.name, n.eaType = c.eaType, n.stereotype = c.stereotype,
+             n.creatable = c.creatable, n.meaning = c.meaning
          WITH n MATCH (p:EaMcpPlatform {key: $key}) MERGE (p)-[:HAS_CONNECTOR_TYPE]->(n)`,
         { key: seed.key, connectors: seed.connectorTypes ?? [] }, "WRITE"
       );
@@ -715,7 +902,8 @@ export class Neo4jRulesProvider implements RulesProvider {
       await this.run(
         `UNWIND $diagrams AS d
          MERGE (n:EaMcpDiagramType {key: d.key})
-         SET n.name = d.name, n.eaType = d.eaType, n.viewpoint = d.viewpoint, n.notes = d.notes
+         SET n.name = d.name, n.eaType = d.eaType, n.stereotype = d.stereotype,
+             n.viewpoint = d.viewpoint, n.notes = d.notes
          WITH n MATCH (p:EaMcpPlatform {key: $key}) MERGE (p)-[:HAS_DIAGRAM_TYPE]->(n)`,
         { key: seed.key, diagrams: seed.diagramTypes ?? [] }, "WRITE"
       );
@@ -750,6 +938,12 @@ export class Neo4jRulesProvider implements RulesProvider {
          MATCH (r:EaMcpRule {rule_code: code}) MERGE (p)-[:DEFINES]->(r)`,
         { key: seed.key, codes: rules.map(r => r.rule_code) }, "WRITE"
       );
+
+      if (input.platform.oslcApi) {
+        const seeded = await this.seedOslcApi(seed.key, input.platform.oslcApi);
+        counts.oslcShapes = seeded.shapes;
+        counts.oslcProperties = seeded.properties;
+      }
 
       counts.platform = seed.key;
       counts.elementTypes = (seed.elementTypes ?? []).length;
@@ -806,18 +1000,43 @@ export class Neo4jRulesProvider implements RulesProvider {
       counts.rules += rules.length;
     }
 
+    // ── Assistant pack: how an assistant works with the model ─────────────
+    if (input.assistant) {
+      const { seed, rules } = input.assistant;
+      await this.run(
+        `MERGE (a:EaMcpAssistantPack {key: $key})
+         SET a.name = $name, a.description = $description
+         WITH a MATCH (root:EaMcpRoot {key: $rootKey}) MERGE (root)-[:HAS_ASSISTANT]->(a)`,
+        {
+          rootKey: EA_MCP_ROOT_KEY, key: seed.key, name: seed.name,
+          description: seed.description ?? null,
+        }, "WRITE"
+      );
+      for (const rule of rules) await this.upsert(rule);
+      await this.run(
+        `MATCH (a:EaMcpAssistantPack {key: $key})
+         CALL (a) { OPTIONAL MATCH (a)-[old:DEFINES]->() DELETE old }
+         WITH a UNWIND $codes AS code
+         MATCH (r:EaMcpRule {rule_code: code}) MERGE (a)-[:DEFINES]->(r)`,
+        { key: seed.key, codes: rules.map(r => r.rule_code) }, "WRITE"
+      );
+      counts.assistant = seed.key;
+      counts.rules += rules.length;
+    }
+
     // ── Methodologies: 0..N, each independently removable ──────────────────
     for (const { seed, rules } of input.methodologies ?? []) {
       await this.run(
         `MERGE (m:EaMcpMethodology {key: $key})
          SET m.name = $name, m.version = $version, m.source = $source,
              m.standards = $standards, m.description = $description,
-             m.classification = $classification
+             m.classification = $classification, m.alongside = $alongside
          WITH m MATCH (root:EaMcpRoot {key: $rootKey}) MERGE (root)-[:HAS_METHODOLOGY]->(m)`,
         {
           rootKey: EA_MCP_ROOT_KEY, key: seed.key, name: seed.name,
           version: seed.version ?? null, source: seed.source ?? null,
           standards: seed.standards ?? [], description: seed.description ?? null,
+          alongside: seed.alongside ?? [],
           classification: seed.classification ?? null,
         }, "WRITE"
       );
@@ -875,7 +1094,7 @@ export class Neo4jRulesProvider implements RulesProvider {
           `UNWIND $steps AS s
            MATCH (n:EaMcpStep {key: s.key})
            CALL (n) {
-             OPTIONAL MATCH (n)-[old:GOVERNED_BY|USES_ELEMENT|USES_CONNECTOR|PRODUCES|NEXT|LAYOUT_PROFILE]->()
+             OPTIONAL MATCH (n)-[old:GOVERNED_BY|USES_ELEMENT|USES_CONNECTOR|PRODUCES|NEXT|LAYOUT_PROFILE|IN_LAYER]->()
              DELETE old
            }
            WITH n, s
@@ -902,6 +1121,10 @@ export class Neo4jRulesProvider implements RulesProvider {
            CALL (n, s) {
              WITH n, s WHERE s.next IS NOT NULL
              MATCH (nx:EaMcpStep {key: s.next}) MERGE (n)-[:NEXT]->(nx)
+           }
+           CALL (n, s) {
+             UNWIND coalesce(s.layers, []) AS layerName
+             MATCH (l:EaMcpLayer {name: layerName}) MERGE (n)-[:IN_LAYER]->(l)
            }`,
           { steps: wf.steps }, "WRITE"
         );
@@ -923,6 +1146,20 @@ export class Neo4jRulesProvider implements RulesProvider {
       counts.workflows += (seed.workflows ?? []).length;
       counts.steps += stepCount;
     }
+
+    // Pairings cross methodologies, so they are drawn once every methodology's steps exist.
+    const pairings = (input.methodologies ?? []).flatMap(({ seed }) =>
+      (seed.workflows ?? []).flatMap(wf => wf.steps.map(s => ({ key: s.key, pairsWith: s.pairsWith ?? [] }))));
+    await this.run(
+      `UNWIND $pairings AS p
+       MATCH (n:EaMcpStep {key: p.key})
+       CALL (n) { OPTIONAL MATCH (n)-[old:PAIRS_WITH]->() DELETE old }
+       WITH n, p
+       UNWIND range(0, size(p.pairsWith) - 1) AS rank
+       MATCH (other:EaMcpStep {key: p.pairsWith[rank]})
+       MERGE (n)-[r:PAIRS_WITH]->(other) SET r.rank = rank`,
+      { pairings }, "WRITE"
+    );
 
     this.snapshot = null;
     return counts;
@@ -955,13 +1192,13 @@ export class Neo4jRulesProvider implements RulesProvider {
        WITH m, w, s, r
        // A rule ANY other owner also defines is shared knowledge, not this methodology's
        // to delete. Guarding only against the platform was enough while one methodology
-       // was seeded at a time; in a shared database — another methodology may sit beside this
+       // was seeded at a time; in a shared database — production holds ADM beside this
        // one — removing methodology A would strip a rule methodology B still points at,
        // and B would keep returning it as a dangling code with no node behind it.
        WHERE r IS NULL OR NOT EXISTS {
          MATCH (other)-[:DEFINES]->(r)
          WHERE other <> m
-           AND (other:EaMcpPlatform OR other:EaMcpLayoutPack OR other:EaMcpMethodology)
+           AND (other:EaMcpPlatform OR other:EaMcpLayoutPack OR other:EaMcpAssistantPack OR other:EaMcpMethodology)
        }
        DETACH DELETE s, w, r, m
        RETURN count(*) AS gone`,

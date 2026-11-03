@@ -23,6 +23,13 @@ An MCP server for Sparx Enterprise Architect through the Pro Cloud Server (PCS) 
 - [Project context](#project-context)
 - [License](#license)
 
+Further documents:
+[Deployment](docs/DEPLOYMENT.md) (workstation, Docker Compose, Kubernetes, hardening) ·
+[Knowledge base](docs/KNOWLEDGE-BASE.md) (the ArchiMate, TOGAF and C4 methodologies, loading them into Neo4j, adding your own) ·
+[Test scenarios](docs/TEST-SCENARIOS.md) (unit tests, live scenarios, P1 and P2) ·
+[Evaluation](docs/EVALUATION.md) ·
+[Modelling assistant](assistant/README.md).
+
 ---
 
 ## Motivation and approach
@@ -261,6 +268,8 @@ cp .env.example .env
 | `STREAMABLE_HTTP` | `false` | `true` = HTTP transport |
 | `HOST` | `127.0.0.1` | Bind address for the HTTP transport |
 | `PORT` | `3003` | Port for the HTTP transport |
+| `EA_MCP_AUTH_TOKEN` | — | Bearer token every `POST /mcp` must carry (at least 16 characters); without it any caller is accepted. See [Deployment, hardening](docs/DEPLOYMENT.md#6-hardening-a-shared-installation). |
+| `EA_LOG_HTTP` | `false` | `true` = log every PCS request (method, URL with the token as `***`, status) |
 
 ### Optional variables — direct DB connection (`db` toolset)
 

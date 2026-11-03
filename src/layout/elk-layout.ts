@@ -26,7 +26,7 @@ import { containmentDepth, groupByParent, isContainerType } from "./containment.
  */
 const holdsChildren = (el: { type: string; isContainer?: boolean }): boolean =>
   el.isContainer === true || isContainerType(el.type);
-import { DEFAULT_TEXT_SIZING, isFixedGlyph, sizeForLabel } from "./text-sizing.js";
+import { countWrappedLines, DEFAULT_TEXT_SIZING, grownToLabel, isFixedGlyph, sizeForLabel } from "./text-sizing.js";
 
 export type ElkDirection = "DOWN" | "UP" | "RIGHT" | "LEFT";
 
@@ -139,21 +139,43 @@ function leafSize(
 ): { width: number; height: number } {
   const text = rules.textSizing ?? DEFAULT_TEXT_SIZING;
 
-  if (preserveExisting && el.width && el.height) {
-    return { width: el.width, height: el.height };
-  }
   if (isFixedGlyph(el.type, text)) {
+    if (preserveExisting && el.width && el.height) return { width: el.width, height: el.height };
     return rules.sizes[el.type] ?? rules.sizes.default ?? { width: 120, height: 60 };
   }
+  // A kept size still has to hold its caption: grown, never shrunk.
+  if (preserveExisting && el.width && el.height) {
+    return grownToLabel({ width: el.width, height: el.height }, el.label, el.stereotype, text);
+  }
   if (el.label?.trim()) {
-    return sizeForLabel(el.label, text);
+    return grownToLabel(sizeForLabel(el.label, text), el.label, el.stereotype, text);
   }
   return rules.sizes[el.type] ?? rules.sizes.default ?? { width: 120, height: 60 };
 }
 
-function padding(rules: LayoutRuleData): string {
+function padding(rules: LayoutRuleData, top = rules.padding.top): string {
   const p = rules.padding;
-  return `[top=${p.top},left=${p.left},bottom=${p.bottom},right=${p.right}]`;
+  return `[top=${top},left=${p.left},bottom=${p.bottom},right=${p.right}]`;
+}
+
+/**
+ * Room for a frame's name. A frame sized only to its contents wrapped a long name into the
+ * contents' width and the lines ran down over the first member (a C4 system boundary around one
+ * column of containers: three lines over the Web UI box). The frame is made wide enough for the
+ * name on one line — up to the profile's frameTitle.maxLineWidth (knowledge base) — and the top
+ * padding grows with whatever still wraps, plus a line for the «stereotype» drawn above it.
+ * A profile without frameTitle keeps frames sized to their contents.
+ */
+export function frameTitleRoom(el: DiagramElement, rules: LayoutRuleData): { minWidth: number; padTop: number } | null {
+  const text = rules.textSizing ?? DEFAULT_TEXT_SIZING;
+  const label = (el.label ?? "").trim();
+  if (!label || !rules.frameTitle) return null;
+  const lineWidth = Math.min(label.length * text.charWidth, rules.frameTitle.maxLineWidth);
+  const lines = countWrappedLines(label, lineWidth, text.charWidth) + (el.stereotype ? 1 : 0);
+  return {
+    minWidth: Math.round(lineWidth + rules.padding.left + rules.padding.right),
+    padTop: Math.max(rules.padding.top, Math.round(lines * text.lineHeight + text.paddingY)),
+  };
 }
 
 /**
@@ -186,7 +208,6 @@ function buildTree(
 ): ElkNode {
   const byParent = groupByParent(elements);
   const spacing = String(opts.nodeSpacing ?? opts.rules.gap);
-  const pad = padding(opts.rules);
   // Lane-style layouts (equalise !== "none") never use INCLUDE_CHILDREN, even when a
   // cross-lane edge exists — measured: ELK's hierarchyHandling shares ONE direction across
   // every level once active, silently overriding the RIGHT direction set on the Pool to lay
@@ -201,6 +222,7 @@ function buildTree(
   // textSizing.aspect (that shapes one label's box) — only takes effect under
   // SEPARATE_CHILDREN, see needsIncludeChildren above.
   const aspectRatio = String(opts.rules.blockAspectRatio ?? 1.6);
+  const verticalFlow = ["DOWN", "UP"].includes(opts.direction ?? "DOWN");
 
   const build = (el: DiagramElement): ElkNode => {
     const children = byParent.get(el.id) ?? [];
@@ -216,6 +238,9 @@ function buildTree(
     // stacked, and equalising their heights then stretches them straight through each
     // other. The lanes themselves keep the flow direction for their own contents.
     const holdsContainers = children.some(child => holdsChildren(child));
+    // Lanes carry their name along the side (EA draws a BPMN lane's title vertically), so only
+    // ordinary frames are widened for it.
+    const title = (opts.equalise ?? "none") === "none" ? frameTitleRoom(el, opts.rules) : null;
     const crossAxis = (opts.direction ?? "DOWN") === "DOWN" || (opts.direction ?? "DOWN") === "UP"
       ? "RIGHT"
       : "DOWN";
@@ -227,7 +252,13 @@ function buildTree(
         // direction/spacing for a node that runs its own layout, so without this the
         // cross-axis setting below is silently ignored and lanes come out stacked.
         "elk.algorithm": "layered",
-        "elk.padding": pad,
+        "elk.padding": padding(opts.rules, title?.padTop),
+        // Measured on elkjs: with INCLUDE_CHILDREN and a vertical flow ELK applies a node's
+        // minimum size transposed — "(335, 0)" left the frame 166 wide and 335 TALL. So it is
+        // handed over swapped there, and the frame comes out 335 wide as meant.
+        ...(title ? { "elk.nodeSize.minimum": needsIncludeChildren && verticalFlow
+          ? `(0, ${title.minWidth})`
+          : `(${title.minWidth}, 0)` } : {}),
         "elk.spacing.nodeNode": spacing,
         "elk.layered.spacing.nodeNodeBetweenLayers": spacing,
         // Without this a container is sized to its label, not its contents.

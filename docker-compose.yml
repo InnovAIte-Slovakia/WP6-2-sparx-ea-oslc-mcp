@@ -7,6 +7,13 @@ services:
     env_file:
       - path: .env
         required: false
+    # Inside a container the server must listen on every interface: .env.example's
+    # HOST=127.0.0.1 is right for a workstation, but here it left the published port and the
+    # other containers (assistant/) with nothing to connect to. `environment` wins over env_file.
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3003"
+      STREAMABLE_HTTP: "true"
     restart: unless-stopped
     ports:
       - "3003:3003"

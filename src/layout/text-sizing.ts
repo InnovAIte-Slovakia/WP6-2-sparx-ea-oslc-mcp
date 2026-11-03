@@ -93,6 +93,31 @@ export function sizeForLabel(
   return { width: Math.round(textWidth + paddingX), height };
 }
 
+/**
+ * A box grown, never shrunk, until its caption fits: the «stereotype» line EA draws above the
+ * name and the name wrapped to the box's width. Sizes kept from EA or chosen when the element was
+ * placed won over the text before — a C4 run left "«External Software System» Kalendárový
+ * systém" in a 90×42 box. The width grows only for a word or the stereotype that cannot wrap,
+ * the height for the lines; every number comes from the profile's textSizing.
+ */
+export function grownToLabel(
+  size: { width: number; height: number },
+  label: string | undefined,
+  stereotype: string | undefined,
+  rules: TextSizingRules = DEFAULT_TEXT_SIZING
+): { width: number; height: number } {
+  const { charWidth, lineHeight, paddingX, paddingY, maxWidth } = rules;
+  const name = (label ?? "").trim();
+  const shortStereotype = (stereotype ?? "").split("::").pop()!.trim();
+  const keyword = shortStereotype ? `«${shortStereotype}»` : "";
+  if (!name && !keyword) return size;
+  const longest = Math.max(keyword.length, ...name.split(/\s+/).map(w => w.length));
+  const width = Math.max(size.width, Math.min(maxWidth, Math.ceil(longest * charWidth + paddingX)));
+  const usable = width - paddingX;
+  const lines = (name ? countWrappedLines(name, usable, charWidth) : 0) + (keyword ? countWrappedLines(keyword, usable, charWidth) : 0);
+  return { width, height: Math.max(size.height, Math.ceil(lines * lineHeight + paddingY)) };
+}
+
 /** True when EA renders this type's caption outside the shape, so the box must stay fixed. */
 export function isFixedGlyph(type: string, rules: TextSizingRules = DEFAULT_TEXT_SIZING): boolean {
   return rules.fixedTypes.includes(type);

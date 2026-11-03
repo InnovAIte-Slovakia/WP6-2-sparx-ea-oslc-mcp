@@ -1,0 +1,26 @@
+[project]
+name = "ea-assistant"
+version = "0.1.0"
+description = "AI modelling assistant for Sparx Enterprise Architect, built on ea-mcp"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.133",
+    "uvicorn[standard]>=0.41",
+    "pydantic-settings>=2.6",
+    "langchain>=1.0",
+    "langgraph>=1.0",
+    "langchain-openai>=1.1",
+    "langchain-mcp-adapters>=0.2",
+    "jsonschema>=4.23",
+    "httpx>=0.28",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

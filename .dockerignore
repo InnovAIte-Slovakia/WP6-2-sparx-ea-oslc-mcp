@@ -11,3 +11,11 @@ npm-debug.log*
 rules-seed/methodology/*
 !rules-seed/methodology/example
 !rules-seed/methodology/archimate
+!rules-seed/methodology/togaf
+!rules-seed/methodology/c4
+# Knowledge-base dump carries the INTERNAL methodology — never into an image.
+kb
+# Test harness and recorded runs (internal identifiers, conversations) — never into an image.
+eval
+# The assistant has its own images (assistant/api, assistant/web); none of it belongs in ea-mcp's.
+assistant/

@@ -51,8 +51,71 @@ export function edgeTowards(from: Box, to: Box): number {
  * the reference diagram, and EA fills them itself when a label is moved, so they are emitted
  * empty rather than omitted — a missing section is not the same as an empty one.
  */
-export function buildGeometry(edge: number): string {
-  return `SX=0;SY=0;EX=0;EY=0;EDGE=${edge};$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;`;
+export function buildGeometry(edge: number, ends: { sx: number; ex: number } = { sx: 0, ex: 0 }): string {
+  return `SX=${ends.sx};SY=0;EX=${ends.ex};EY=0;EDGE=${edge};$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;`;
+}
+
+/**
+ * Where along a box each line ends, so lines meeting one side of a box do not meet in one point.
+ *
+ * EA draws a connector from the source's centre plus (SX, SY) to the target's centre plus
+ * (EX, EY), cut at the two outlines — checked in the EA client on a C4 container diagram:
+ * three people's lines with EX -40 / 0 / +40 ended left, at the top and right of the box they
+ * all used, where with 0 they met in one point and their labels ran into each other. EX and SX
+ * are horizontal, positive to the right; the sign of EY / SY is not checked yet, so only lines
+ * that arrive from above or below are spread.
+ *
+ * Lines meeting the same side of the same box are spread across `sideShare` of its width, in
+ * the order of their other ends from left to right, so they do not cross on the way in.
+ *
+ * A line with bend points already has its ends chosen by the engine that routed it, but EA aims
+ * its last segment at the target's centre plus EX — with EX 0 three orthogonal routes into one
+ * box turned and met in the middle again. So a bent line ends straight below or above its last
+ * bend (and starts at its first), when that bend is beside the box's top or bottom.
+ */
+export function spreadEnds(
+  links: Array<{ key: string; from: string; to: string; fromBox: Box; toBox: Box;
+                 firstBend?: { x: number; y: number }; lastBend?: { x: number; y: number } }>,
+  sideShare: number
+): Map<string, { sx: number; ex: number }> {
+  const out = new Map(links.map(l => [l.key, { sx: 0, ex: 0 }]));
+  const cx = (b: Box) => b.x + b.width / 2;
+  const cy = (b: Box) => b.y + b.height / 2;
+  // Offset of a bend standing over (or under) a box from the box's centre; null when it is beside it.
+  const under = (bend: { x: number; y: number } | undefined, b: Box) =>
+    bend && bend.x >= b.x && bend.x <= b.x + b.width && (bend.y <= b.y || bend.y >= b.y + b.height)
+      ? Math.round(bend.x - cx(b)) : null;
+  for (const l of links) {
+    if (!l.firstBend) continue;
+    out.set(l.key, { sx: under(l.firstBend, l.fromBox) ?? 0, ex: under(l.lastBend ?? l.firstBend, l.toBox) ?? 0 });
+  }
+  if (!(sideShare > 0)) return out;
+  // A line aimed at a box's centre crosses its top or bottom when it is steeper than the box's
+  // own diagonal — a wide box takes fairly flat lines on its top too.
+  const crossesTopOrBottom = (own: Box, other: Box) =>
+    Math.abs(cy(other) - cy(own)) * own.width >= Math.abs(cx(other) - cx(own)) * own.height;
+
+  const spread = (end: "sx" | "ex") => {
+    const groups = new Map<string, typeof links>();
+    for (const l of links) {
+      if (l.firstBend) continue;
+      const [own, ownBox, otherBox] = end === "ex" ? [l.to, l.toBox, l.fromBox] : [l.from, l.fromBox, l.toBox];
+      if (!crossesTopOrBottom(ownBox, otherBox)) continue;
+      const side = cy(otherBox) < cy(ownBox) ? "top" : "bottom";
+      const key = `${own}|${side}`;
+      (groups.get(key) ?? groups.set(key, []).get(key)!).push(l);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const other = (l: (typeof links)[number]) => cx(end === "ex" ? l.fromBox : l.toBox);
+      group.sort((a, b) => other(a) - other(b));
+      const width = (end === "ex" ? group[0]!.toBox : group[0]!.fromBox).width * sideShare;
+      group.forEach((l, i) => { out.get(l.key)![end] = Math.round(-width / 2 + (width * i) / (group.length - 1)); });
+    }
+  };
+  spread("ex");
+  spread("sx");
+  return out;
 }
 
 /**

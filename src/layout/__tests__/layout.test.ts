@@ -376,11 +376,11 @@ describe("SequenceLayoutEngine", () => {
 
   // nodeWidth/nodeHeight are deliberately NOT honoured any more: a head is sized to the
   // participant name it has to show, which is the whole point of the rewrite. A fixed 120
-  // put "Access card management (long participant name)" outside its own box.
+  // put "Správa vstupných kariet (Access card management)" outside its own box.
   it("head width is derived from the label, not from a caller constant", () => {
     const pos = seq.apply(
       [{ id: "short", label: "HR", type: "Element" },
-       { id: "long", label: "Access card management (long participant name)", type: "Element" }],
+       { id: "long", label: "Správa vstupných kariet (Access card management)", type: "Element" }],
       [], { nodeWidth: 150, nodeHeight: 70 }
     );
     const short = pos.get("short") as any;

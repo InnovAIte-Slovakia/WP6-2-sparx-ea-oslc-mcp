@@ -14,8 +14,6 @@ data:
   STREAMABLE_HTTP: "true"
   # Knowledge base — the methodology graph ea_rules_guidance walks.
   # Credentials (EA_RULES_NEO4J_PASSWORD) belong in the secret, not here.
-  # Point this at your own Neo4j service. The graph may share a database with other
-  # knowledge bases: every node carries an EaMcp* label, so nothing else is touched.
   EA_RULES_NEO4J_URI: "bolt://neo4j.ea-mcp.svc.cluster.local:7687"
   EA_RULES_NEO4J_USER: "neo4j"
   EA_RULES_NEO4J_DATABASE: "neo4j"

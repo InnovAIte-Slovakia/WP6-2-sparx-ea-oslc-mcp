@@ -11,8 +11,8 @@
 # root "ea_mcp"; every delete is anchored to those labels, so another knowledge base in
 # the same database is not touched. Re-running is safe — the seed is idempotent.
 #
-# The image carries only the public knowledge base (platform, layout, example, ArchiMate).
-# A private methodology (rules-seed/methodology/<name>/, gitignored) is seeded from a machine that has it.
+# The image carries the public knowledge base (platform, layout, assistant, ArchiMate, TOGAF, C4, example).
+# A methodology of your own is seeded from a machine that has it: see docs/KNOWLEDGE-BASE.md.
 apiVersion: batch/v1
 kind: Job
 metadata:

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 export enum TransportMode {
   STDIO = "stdio",
+  SSE = "sse",
   STREAMABLE_HTTP = "streamable-http"
 }
 
@@ -16,6 +17,8 @@ export interface ServerConfig {
   transportMode: TransportMode;
   host: string;
   port: number;
+  /** Bearer token a caller of POST /mcp must send (EA_MCP_AUTH_TOKEN); unset = no check. */
+  mcpAuthToken?: string;
   baseUrl: string;
   modelName?: string;
   token?: string;
@@ -198,12 +201,18 @@ export function loadConfig(argv = process.argv.slice(2)): ServerConfig {
       return TransportMode.STREAMABLE_HTTP;
     }
 
+    const useSse = parseBoolean(getConfigValue(cliArgs, "sse", "SSE"), false);
+    if (useSse) {
+      return TransportMode.SSE;
+    }
+
     return TransportMode.STDIO;
   })();
 
   const rawConfig = {
     host: getConfigValue(cliArgs, "host", "HOST", "127.0.0.1"),
     port: getConfigValue(cliArgs, "port", "PORT", "3003"),
+    mcpAuthToken: normalizeOptionalString(getConfigValue(cliArgs, "mcp-auth-token", "EA_MCP_AUTH_TOKEN")),
     baseUrl: getConfigValue(cliArgs, "base-url", "EA_PCS_BASE_URL"),
     modelName: normalizeOptionalString(getConfigValue(cliArgs, "model", "EA_PCS_MODEL")),
     token: normalizeOptionalString(getConfigValue(cliArgs, "token", "EA_PCS_TOKEN")),
@@ -239,6 +248,7 @@ export function loadConfig(argv = process.argv.slice(2)): ServerConfig {
     .object({
       host: z.string().min(1),
       port: z.coerce.number().int().min(1).max(65535),
+      mcpAuthToken: z.string().min(16, "EA_MCP_AUTH_TOKEN must be at least 16 characters").optional(),
       baseUrl: z.string().url(),
       modelName: z.string().min(1).optional(),
       token: z.string().min(1).optional(),
@@ -289,6 +299,7 @@ export function loadConfig(argv = process.argv.slice(2)): ServerConfig {
     transportMode,
     host: parsed.host,
     port: parsed.port,
+    ...(parsed.mcpAuthToken ? { mcpAuthToken: parsed.mcpAuthToken } : {}),
     baseUrl: parsed.baseUrl.replace(/\/+$/, ""),
     ...(parsed.modelName ? { modelName: parsed.modelName } : {}),
     ...(parsed.token ? { token: parsed.token } : {}),

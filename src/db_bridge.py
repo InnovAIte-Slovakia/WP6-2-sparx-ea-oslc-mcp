@@ -11,10 +11,10 @@ is world-readable in the process list (`ps aux`, Task Manager).
 
 Input JSON:
   {
-    "server": "sql.example.com",
+    "server": "sql.example.local",
     "port": 1433,
-    "database": "DemoModel",
-    "user": "CORP\\user",
+    "database": "EA_MODEL",
+    "user": "DOMAIN\\ea-reader",
     "password": "secret",
     "driver": "FreeTDS",            # optional; ODBC driver name (Windows: "SQL Server")
     "query": "SELECT ...",
@@ -27,6 +27,7 @@ Output JSON:
   { "ok": false, "error": "..." }
 """
 
+import os
 import sys
 import json
 import pyodbc
@@ -41,7 +42,7 @@ def build_conn_str(server, port, database, user, password, driver):
     """
     is_freetds = "freetds" in driver.lower()
     target = f"SERVER={server};PORT={port};" if is_freetds else f"SERVER={server},{port};"
-    tds = "TDS_Version=8.0;" if is_freetds else ""
+    tds = f"TDS_Version={os.environ.get('EA_DB_TDS_VERSION', '8.0')};" if is_freetds else ""
     # NTLM domain auth (user = DOMAIN\username), else Windows Integrated Auth
     auth = f"UID={user};PWD={password};" if (user and password) else "Trusted_Connection=yes;"
     return f"DRIVER={{{driver}}};{target}DATABASE={database};{auth}{tds}"

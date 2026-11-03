@@ -2,7 +2,7 @@ import { DiagramEdge, DiagramElement } from "../types/diagram.js";
 import { LayoutOptions } from "./dagre-layout.js";
 import { LayoutRuleData, SequenceRules, TextSizingRules } from "../rules/types.js";
 import { LAYOUT_DEFAULTS } from "../rules/layout-defaults.js";
-import { DEFAULT_TEXT_SIZING, sizeForLabel } from "./text-sizing.js";
+import { DEFAULT_TEXT_SIZING, isFixedGlyph, sizeForLabel } from "./text-sizing.js";
 
 /**
  * UML Sequence Diagram layout.

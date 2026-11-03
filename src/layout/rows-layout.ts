@@ -28,8 +28,8 @@ export interface RowsLayoutResult {
   groups: Array<{ containerId: string; label: string; members: number; depth: number }>;
   /** Frame levels around the most deeply nested leaf. 0 when nothing is framed. */
   maxDepth: number;
-  /** Non-empty rows, top to bottom, with how many elements each holds. */
-  rows: Array<{ layer: string; elements: number }>;
+  /** Non-empty rows, top to bottom, with how many elements each holds; `aspect` when layers are split. */
+  rows: Array<{ layer: string; aspect?: string; elements: number }>;
 }
 
 const DEFAULT_ROW_GAP = 60;
@@ -43,14 +43,21 @@ export function normaliseTypeName(value: string | undefined): string {
   return bare.toLowerCase().replace(/[\s_-]+/g, "");
 }
 
+/** Where the catalogue puts an element: its layer and, when it says, its aspect. */
+export interface LayerPlace {
+  layer: string;
+  aspect?: string;
+}
+
 /** Layer lookup keyed by normalised stereotype AND by normalised element name. */
-export function buildLayerIndex(catalogue: LayerCatalogue | null): Map<string, string> {
-  const index = new Map<string, string>();
+export function buildLayerIndex(catalogue: LayerCatalogue | null): Map<string, LayerPlace> {
+  const index = new Map<string, LayerPlace>();
   for (const entry of catalogue?.elements ?? []) {
     if (!entry?.layer) continue;
+    const place: LayerPlace = entry.aspect ? { layer: entry.layer, aspect: entry.aspect } : { layer: entry.layer };
     const names = [entry.stereotype, ...(entry.stereotypes ?? []), entry.name];
     for (const key of names.map(normaliseTypeName)) {
-      if (key && !index.has(key)) index.set(key, entry.layer);
+      if (key && !index.has(key)) index.set(key, place);
     }
   }
   return index;
@@ -63,11 +70,11 @@ export function buildLayerIndex(catalogue: LayerCatalogue | null): Map<string, s
  * notation's naming convention lives in the knowledge base, not in this function.
  */
 export function resolveLayer(
-  index: Map<string, string>,
+  index: Map<string, LayerPlace>,
   prefixes: string[] | undefined,
   stereotype: string | undefined,
   eaType: string | undefined
-): string | undefined {
+): LayerPlace | undefined {
   const candidates: string[] = [];
   if (stereotype) {
     for (const p of [...(prefixes ?? [])].sort((a, b) => b.length - a.length)) {
@@ -77,8 +84,8 @@ export function resolveLayer(
   }
   if (eaType) candidates.push(eaType);
   for (const c of candidates) {
-    const layer = index.get(normaliseTypeName(c));
-    if (layer) return layer;
+    const place = index.get(normaliseTypeName(c));
+    if (place) return place;
   }
   return undefined;
 }
@@ -91,6 +98,7 @@ interface Column {
   rowFrom: number;
   rowTo: number;
   width: number;          // computed, including padding for a frame
+  leavesWidth: number;    // computed: the widest line of leaves, which narrower lines are centred in
 }
 
 export function layoutRows(
@@ -102,6 +110,8 @@ export function layoutRows(
   const gap = rules.gap;
   const pad = rules.padding;
   const rowGap = rules.rows?.rowGap ?? DEFAULT_ROW_GAP;
+  const aspectGap = rules.rows?.aspectGap ?? rowGap;
+  const aspectOrder = rules.rows?.aspectOrder ?? [];
   const unknownLayer = rules.rows?.unknownLayer ?? DEFAULT_UNKNOWN_LAYER;
   const labelOf = (el: DiagramElement) => (el.label ?? el.id).toLowerCase();
 
@@ -117,24 +127,45 @@ export function layoutRows(
   const isFrame = (el: DiagramElement) => (childrenOf.get(el.id)?.length ?? 0) > 0;
 
   // ── Which row each leaf belongs in ────────────────────────────────────────────
+  // A row is a layer or, when the profile splits layers by aspect, one aspect of a layer.
   const layerIndex = buildLayerIndex(catalogue);
   const layerOfLeaf = new Map<string, string>();
+  const aspectOfLeaf = new Map<string, string>();
   for (const el of elements) {
     if (isFrame(el)) continue;
-    const layer = resolveLayer(layerIndex, catalogue?.stereotypePrefixes, el.stereotype, el.type);
-    layerOfLeaf.set(el.id, layer ?? unknownLayer);
+    const place = resolveLayer(layerIndex, catalogue?.stereotypePrefixes, el.stereotype, el.type);
+    layerOfLeaf.set(el.id, place?.layer ?? unknownLayer);
+    if (aspectOrder.length && place?.aspect) aspectOfLeaf.set(el.id, place.aspect);
   }
   const declaredOrder = rules.rows?.order ?? catalogue?.layers.map(l => l.name) ?? [];
   const order = [...declaredOrder.filter(l => l !== unknownLayer), unknownLayer];
   const leafLayers = new Set(layerOfLeaf.values());
-  const used = order.filter(layer => leafLayers.has(layer));
+  const usedLayers = order.filter(layer => leafLayers.has(layer));
   // A layer the catalogue assigns but an explicit `order` leaves out still gets a row —
   // after the listed ones, before the unknown row, alphabetically so the result does not
   // depend on the order elements arrived in.
-  for (const layer of [...leafLayers].filter(l => !used.includes(l)).sort()) {
-    used.splice(used.at(-1) === unknownLayer ? used.length - 1 : used.length, 0, layer);
+  for (const layer of [...leafLayers].filter(l => !usedLayers.includes(l)).sort()) {
+    usedLayers.splice(usedLayers.at(-1) === unknownLayer ? usedLayers.length - 1 : usedLayers.length, 0, layer);
   }
-  const rowOf = (id: string) => used.indexOf(layerOfLeaf.get(id)!);
+  // Aspect rows inside a layer: the declared aspects in order, then others alphabetically,
+  // then elements without an aspect ("" sorts last).
+  const aspectRank = (aspect: string) => {
+    const i = aspectOrder.indexOf(aspect);
+    return aspect === "" ? Infinity : i >= 0 ? i : aspectOrder.length;
+  };
+  const used: Array<{ layer: string; aspect: string }> = usedLayers.flatMap(layer => {
+    const aspects = new Set([...layerOfLeaf].filter(([, l]) => l === layer).map(([id]) => aspectOfLeaf.get(id) ?? ""));
+    return [...aspects]
+      .sort((a, b) => aspectRank(a) - aspectRank(b) || a.localeCompare(b))
+      .map(aspect => ({ layer, aspect }));
+  });
+  const rowIndex = new Map([...layerOfLeaf].map(([id, layer]) => {
+    const aspect = aspectOfLeaf.get(id) ?? "";
+    return [id, used.findIndex(r => r.layer === layer && r.aspect === aspect)];
+  }));
+  const rowOf = (id: string) => rowIndex.get(id)!;
+  // Rows of one layer sit closer together than rows of different layers.
+  const gapBefore = (r: number) => (used[r]!.layer === used[r - 1]!.layer ? aspectGap : rowGap);
 
   // ── Columns: the diagram, and one per frame ───────────────────────────────────
   const buildColumn = (id: string, depth: number): Column => {
@@ -147,6 +178,7 @@ export function layoutRows(
       rowFrom: spans.length ? Math.min(...spans) : 0,
       rowTo: spans.length ? Math.max(...spans) : 0,
       width: 0,
+      leavesWidth: 0,
     };
   };
   const root = buildColumn("", -1);
@@ -163,19 +195,43 @@ export function layoutRows(
     }
   });
 
+  const neighbours = new Map<string, string[]>();
+  for (const e of edges) {
+    if (!byId.has(e.from) || !byId.has(e.to) || e.from === e.to) continue;
+    (neighbours.get(e.from) ?? neighbours.set(e.from, []).get(e.from)!).push(e.to);
+    (neighbours.get(e.to) ?? neighbours.set(e.to, []).get(e.to)!).push(e.from);
+  }
+
   // A layer with many elements wraps onto further lines inside its own row rather than
   // running off to one side — fifteen components at 200 wide are a 3,200-pixel strip.
+  // The lines are balanced (six at five per line are three and three, not five and one),
+  // and an element related to rows above goes on an upper line, one related to rows below
+  // on a lower one: otherwise its connectors cross the other lines of its own row. Within
+  // a line the row's order (the barycentre's) is kept.
   const maxPerRow = rules.rows?.maxPerRow && rules.rows.maxPerRow > 0 ? rules.rows.maxPerRow : Infinity;
+  const lineGap = rules.rows?.lineGap ?? gap;
   const linesOf = (leaves: DiagramElement[]): DiagramElement[][] => {
-    if (!Number.isFinite(maxPerRow)) return leaves.length ? [leaves] : [];
+    if (!leaves.length) return [];
+    if (leaves.length <= maxPerRow) return [leaves];
+    const count = Math.ceil(leaves.length / maxPerRow);
+    const perLine = Math.ceil(leaves.length / count);
+    const row = rowOf(leaves[0]!.id);
+    const position = new Map(leaves.map((l, i) => [l.id, i]));
+    const leaning = (l: DiagramElement) => (neighbours.get(l.id) ?? []).reduce((sum, n) => {
+      const other = layerOfLeaf.has(n) ? rowOf(n) : row;
+      return sum + Math.sign(other - row);
+    }, 0);
+    const byLeaning = [...leaves].sort((a, b) => leaning(a) - leaning(b) || position.get(a.id)! - position.get(b.id)!);
     const out: DiagramElement[][] = [];
-    for (let i = 0; i < leaves.length; i += maxPerRow) out.push(leaves.slice(i, i + maxPerRow));
+    for (let i = 0; i < byLeaning.length; i += perLine) {
+      out.push(byLeaning.slice(i, i + perLine).sort((a, b) => position.get(a.id)! - position.get(b.id)!));
+    }
     return out;
   };
   const lineWidth = (line: DiagramElement[]) => line.reduce((w, l, i) => w + sizeOf(l).width + (i ? gap : 0), 0);
   const lineHeight = (line: DiagramElement[]) => line.reduce((h, l) => Math.max(h, sizeOf(l).height), 0);
   const blockHeight = (leaves: DiagramElement[]) =>
-    linesOf(leaves).reduce((h, line, i) => h + lineHeight(line) + (i ? gap : 0), 0);
+    linesOf(leaves).reduce((h, line, i) => h + lineHeight(line) + (i ? lineGap : 0), 0);
   const rowLeafWidth = (col: Column, row: number) =>
     linesOf(leafOrder.get(`${col.id}|${row}`) ?? []).reduce((w, line) => Math.max(w, lineWidth(line)), 0);
   const measure = (col: Column): number => {
@@ -183,6 +239,7 @@ export function layoutRows(
     const framesWidth = col.frames.reduce((w, f, i) => w + f.width + (i ? gap : 0), 0);
     let leavesWidth = 0;
     for (let r = 0; r < used.length; r++) leavesWidth = Math.max(leavesWidth, rowLeafWidth(col, r));
+    col.leavesWidth = leavesWidth;
     const content = framesWidth + (framesWidth && leavesWidth ? gap : 0) + leavesWidth;
     col.width = col.depth >= 0 ? content + pad.left + pad.right : content;
     return col.width;
@@ -208,7 +265,7 @@ export function layoutRows(
   for (let r = 0; r < used.length; r++) {
     rowTop[r] = r === 0
       ? rules.margin + framesOpening[0] * pad.top
-      : rowTop[r - 1]! + rowHeight[r - 1]! + framesClosing[r - 1] * pad.bottom + rowGap + framesOpening[r] * pad.top;
+      : rowTop[r - 1]! + rowHeight[r - 1]! + framesClosing[r - 1] * pad.bottom + gapBefore(r) + framesOpening[r] * pad.top;
   }
 
   // ── Horizontal placement ──────────────────────────────────────────────────────
@@ -229,14 +286,16 @@ export function layoutRows(
       let ly = lines.length === 1 ? rowTop[r]! + Math.round((rowHeight[r]! - lineHeight(lines[0]!)) / 2) : rowTop[r]!;
       for (const line of lines) {
         const lh = lineHeight(line);
-        let lx = leavesStart;
+        // Centred under the widest line: three actors over nine services sat at the left end,
+        // and their relationships to the services on the right crossed the whole view.
+        let lx = leavesStart + Math.round((col.leavesWidth - lineWidth(line)) / 2);
         for (const leaf of line) {
           const s = sizeOf(leaf);
           const y = ly + Math.round((lh - s.height) / 2);
           positions.set(leaf.id, { x: lx, y, width: s.width, height: s.height, sequence: rules.zOrder.leaf });
           lx += s.width + gap;
         }
-        ly += lh + gap;
+        ly += lh + lineGap;
       }
     }
     if (col.depth >= 0) {
@@ -254,12 +313,6 @@ export function layoutRows(
   };
 
   // ── Barycentre: order each row's leaves toward what they connect to ───────────
-  const neighbours = new Map<string, string[]>();
-  for (const e of edges) {
-    if (!byId.has(e.from) || !byId.has(e.to) || e.from === e.to) continue;
-    (neighbours.get(e.from) ?? neighbours.set(e.from, []).get(e.from)!).push(e.to);
-    (neighbours.get(e.to) ?? neighbours.set(e.to, []).get(e.to)!).push(e.from);
-  }
   const centreX = (id: string) => {
     const p = positions.get(id);
     return p ? p.x + p.width / 2 : 0;
@@ -350,6 +403,10 @@ export function layoutRows(
     edgeRoutes,
     groups,
     maxDepth,
-    rows: used.map(layer => ({ layer, elements: [...layerOfLeaf.values()].filter(l => l === layer).length })),
+    rows: used.map((row, r) => ({
+      layer: row.layer,
+      ...(row.aspect ? { aspect: row.aspect } : {}),
+      elements: [...layerOfLeaf.keys()].filter(id => rowOf(id) === r).length,
+    })),
   };
 }

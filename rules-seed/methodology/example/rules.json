@@ -12,7 +12,7 @@
         "statement": "Name each element in the language the specification is written in, with the English equivalent in parentheses. Do not translate the source term away.",
         "pattern": "<Name in source language> (<English name>)",
         "examples": [
-          "Zugangskartenverwaltung (Access card management)",
+          "Správa vstupných kariet (Access card management)",
           "Zarządzanie kartami (Card management)"
         ],
         "why": "The model is read by local analysts and by English-speaking architects. Whichever language you drop, you lose those readers.",

@@ -698,8 +698,9 @@ export function scenarioXml(steps: ScenarioInput["steps"], newGuid: () => string
 
 /**
  * Replace each use case's scenarios: delete what it has, insert the given ones. One item
- * per element; `applied` means the element exists (its first INSERT, or the DELETE when the
- * list is empty = "clear the scenarios").
+ * per element; `applied` means the element exists (its first INSERT, or — for an empty list =
+ * "clear the scenarios" — a no-op touch of its t_object row: the DELETE alone affects 0 rows
+ * when there was nothing to clear, which used to report an existing use case as not found).
  */
 export function useCaseScenarioItems(
   inputs: Array<{ elementGuid: string; scenarios: ScenarioInput[] }>,
@@ -721,7 +722,9 @@ export function useCaseScenarioItems(
         ...(i === 0 ? { counted: true } : {}),
       });
     });
-    if (input.scenarios.length === 0) statements[0]!.counted = true;
+    if (input.scenarios.length === 0) {
+      statements.push({ sql: "UPDATE t_object SET ea_guid = ea_guid WHERE ea_guid = ?", params: [el], counted: true });
+    }
     return { key: input.elementGuid, statements };
   });
 }

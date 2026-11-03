@@ -36,6 +36,10 @@
           "bottom": 28,
           "right": 32
         },
+        "frameTitle": {
+          "maxLineWidth": 780,
+          "_why": "Room for a frame's name. A C4 system boundary around one column of containers wrapped its name into three lines over the first container; up to this width the name stays on one line."
+        },
         "gap": 40,
         "margin": 34,
         "zOrder": {
@@ -67,6 +71,10 @@
             "width": 190,
             "height": 99
           },
+          "Text": {
+            "width": 186,
+            "height": 190
+          },
           "default": {
             "width": 140,
             "height": 60
@@ -77,6 +85,10 @@
           "left": 30,
           "bottom": 28,
           "right": 30
+        },
+        "frameTitle": {
+          "maxLineWidth": 780,
+          "_why": "Room for a frame's name. A C4 system boundary around one column of containers wrapped its name into three lines over the first container; up to this width the name stays on one line."
         },
         "gap": 35,
         "margin": 30,
@@ -94,13 +106,7 @@
           "maxWidth": 236,
           "minHeight": 39,
           "aspect": 3,
-          "fixedTypes": [
-            "Actor",
-            "Event",
-            "Decision",
-            "StateNode",
-            "Activity"
-          ]
+          "fixedTypes": ["Actor", "Event", "Decision", "StateNode", "Activity"]
         },
         "blockAspectRatio": 1.6
       }
@@ -149,6 +155,10 @@
           "MergeNode": {
             "width": 42,
             "height": 42
+          },
+          "Note": {
+            "width": 190,
+            "height": 99
           }
         },
         "padding": {
@@ -173,16 +183,46 @@
           "maxWidth": 220,
           "minHeight": 40,
           "aspect": 2.5,
-          "fixedTypes": [
-            "Event",
-            "Decision",
-            "Actor",
-            "StateNode",
-            "Synchronization",
-            "MergeNode"
-          ]
+          "fixedTypes": ["Event", "Decision", "Actor", "StateNode", "Synchronization", "MergeNode"]
         },
         "blockAspectRatio": 1.6
+      }
+    },
+    {
+      "rule_code": "LAYOUT_ACTOR_CATALOG",
+      "rule_name": "Layout metrics — actor catalogues",
+      "rule_category": "layout",
+      "priority": "tunable",
+      "rule_description": "A diagram of actors without use cases: the use-case overview's actor and frame geometry.",
+      "rule_data": {
+        "profile": "actor_catalog",
+        "sizes": {
+          "Actor": {
+            "width": 45,
+            "height": 90
+          },
+          "default": {
+            "width": 120,
+            "height": 60
+          }
+        },
+        "padding": {
+          "top": 40,
+          "left": 32,
+          "bottom": 28,
+          "right": 32
+        },
+        "frameTitle": {
+          "maxLineWidth": 780,
+          "_why": "Room for a frame's name. A C4 system boundary around one column of containers wrapped its name into three lines over the first container; up to this width the name stays on one line."
+        },
+        "gap": 40,
+        "margin": 34,
+        "zOrder": {
+          "outerContainer": 1000,
+          "container": 900,
+          "leaf": 5
+        }
       }
     },
     {
@@ -197,9 +237,13 @@
         "fixedSize": true,
         "rows": {
           "layerSource": "ARCHIMATE-CAT-001",
-          "rowGap": 60,
+          "rowGap": 80,
           "unknownLayer": "Other",
-          "maxPerRow": 5
+          "maxPerRow": 10,
+          "aspectOrder": ["behavior", "active structure", "passive structure", "motivation", "composite"],
+          "aspectGap": 60,
+          "lineGap": 40,
+          "_why": "A layered view reads top-down: a layer's services and behaviour serve the layer above, its active structure realises them, the passive objects it accesses sit at the bottom. One mixed row per layer, wrapped at five, drew relationships straight through the boxes between them (TOGAF and ADM + ArchiMate runs, 2026-10-29). Split by aspect, a row of up to ten stays one line: a wrapped line puts the relationships of the line above through it. The gaps leave room for relationship labels."
         },
         "sizes": {
           "default": {
@@ -291,6 +335,10 @@
           "bottom": 28,
           "right": 28
         },
+        "frameTitle": {
+          "maxLineWidth": 780,
+          "_why": "Room for a frame's name. A C4 system boundary around one column of containers wrapped its name into three lines over the first container; up to this width the name stays on one line."
+        },
         "gap": 45,
         "margin": 30,
         "zOrder": {
@@ -307,14 +355,7 @@
           "maxWidth": 260,
           "minHeight": 50,
           "aspect": 2.5,
-          "fixedTypes": [
-            "Actor",
-            "Event",
-            "Decision",
-            "StateNode",
-            "MergeNode",
-            "Synchronization"
-          ]
+          "fixedTypes": ["Actor", "Event", "Decision", "StateNode", "MergeNode", "Synchronization"]
         },
         "blockAspectRatio": 1.6
       }
@@ -378,12 +419,7 @@
           "maxWidth": 220,
           "minHeight": 60,
           "aspect": 2.5,
-          "fixedTypes": [
-            "Actor",
-            "Event",
-            "Decision",
-            "StateNode"
-          ]
+          "fixedTypes": ["Actor", "Event", "Decision", "StateNode"]
         }
       }
     },
@@ -392,62 +428,137 @@
       "rule_name": "Layout engine policy — container types, membership, retry ladder",
       "rule_category": "layout_engine",
       "priority": "tunable",
-      "rule_description": "The decisions the layout engine makes that are CHOICES rather than facts about EA. Adding a diagram type that nests through a new element type is a change here, not a code release. EA protocol (EDGE numbering, negative RectTop, the DUID blob) and the algorithms themselves stay in code.",
+      "rule_description": "The decisions the layout engine makes that are CHOICES rather than facts about EA: which types are containers, which connectors mean membership, how an artifact profile is recognised and how the container engine lays each one out. diagramTypeLayouts picks the engine and direction for a diagram type (lower case; first in auto selection, before graph metrics); a flow type (flowDiagramTypes) stays layered even when it loops back. Adding a diagram type that nests through a new element type, or a notation the detector should recognise, is a change here, not a code release. EA protocol (EDGE numbering, negative RectTop, the DUID blob) and the algorithms themselves stay in code.",
       "rule_data": {
-        "containerTypes": [
-          "Boundary",
-          "Package",
-          "ActivityPartition",
-          "Component",
-          "Node",
-          "ExecutionEnvironment",
-          "Device"
-        ],
-        "frameTypes": [
-          "Boundary",
-          "Package",
-          "ActivityPartition"
-        ],
-        "membershipConnectors": [
-          "Aggregation",
-          "Composition",
-          "Nesting",
-          "Package"
-        ],
+        "containerTypes": ["Boundary", "Package", "ActivityPartition", "Component", "Node", "ExecutionEnvironment", "Device"],
+        "frameTypes": ["Boundary", "Package", "ActivityPartition"],
+        "membershipConnectors": ["Aggregation", "Composition", "Nesting", "Package"],
         "profileMemberTypes": {
-          "use_case": [
-            "UseCase"
-          ],
-          "requirement": [
-            "Requirement"
-          ],
-          "actor_catalog": [
-            "Actor"
-          ],
-          "business_process": [
-            "Activity",
-            "Event",
-            "Decision",
-            "StateNode"
-          ]
+          "use_case": ["UseCase"],
+          "requirement": ["Requirement"],
+          "actor_catalog": ["Actor"],
+          "business_process": ["Activity", "Event", "Decision", "StateNode"]
         },
-        "bpmnStereotypes": [
-          "Lane",
-          "Pool",
-          "StartEvent",
-          "EndEvent",
-          "IntermediateEvent",
-          "Gateway",
-          "BusinessProcess",
-          "Activity"
+        "bpmnStereotypes": ["Lane", "Pool", "StartEvent", "EndEvent", "IntermediateEvent", "Gateway", "BusinessProcess", "Activity"],
+        "overlapRetrySpacing": [1, 1.5, 2, 2.5],
+        "unconnectedBlockMinElements": 4,
+        "connectorEnds": { "sideShare": 0.6, "_why": "Lines meeting one side of a box end spread across 60% of its width. Checked in the EA client: with all ends at the centre three people's lines met in one point on a C4 container and their labels ran into each other; with EX -40 / 0 / +40 on a 135-wide box they ended apart." },
+        "profileDetection": [
+          { "profile": "archimate", "confidence": 0.95, "diagramTypeStartsWith": ["archimate"], "stereotypeStartsWith": ["ArchiMate"], "reason": "ArchiMate diagram with ArchiMate elements ({stereotypes}) — layout follows the methodology row rules", "_why": "The diagram type may be a caller's hint: a C4 run passed 'archimate' for a C4 container diagram and its people, systems and containers, which have no ArchiMate layer, came out in one row. The hint decides only when the elements agree." },
+          { "profile": "archimate", "confidence": 0.95, "stereotypeStartsWith": ["ArchiMate"], "reason": "ArchiMate elements ({stereotypes}) — layout follows the methodology row rules" },
+          { "profile": "business_process", "confidence": 0.95, "hasAnyType": ["ActivityPartition"], "reason": "{n:ActivityPartition} ActivityPartition lane(s) present" },
+          { "profile": "business_process", "confidence": 0.95, "bpmnStereotypesAtLeast": 2, "reason": "BPMN stereotypes present ({stereotypes})" },
+          { "profile": "business_process", "confidence": 0.8, "hasAllTypes": ["Activity", "Event"], "reason": "{n:Activity} Activity + {n:Event} Event elements" },
+          { "profile": "use_case", "confidence": 0.95, "hasAllTypes": ["Actor", "UseCase"], "reason": "{n:Actor} Actor + {n:UseCase} UseCase elements" },
+          {
+            "profile": "actor_catalog",
+            "confidence": 0.85,
+            "hasNoType": ["UseCase"],
+            "shareAbove": {
+              "type": "Actor",
+              "share": 0.5
+            },
+            "reason": "{n:Actor} Actor elements and no use cases"
+          },
+          { "profile": "use_case", "confidence": 0.7, "hasAnyType": ["UseCase"], "diagramTypeIs": ["use case"], "reason": "Use Case diagram with {n:UseCase} use case(s), no actors placed" },
+          {
+            "profile": "requirement",
+            "confidence": 0.9,
+            "shareAbove": {
+              "type": "Requirement",
+              "share": 0.5
+            },
+            "reason": "{n:Requirement}/{total} elements are Requirements — a majority, so one requirement traced onto a class diagram does not decide"
+          }
         ],
-        "overlapRetrySpacing": [
-          1,
-          1.5,
-          2,
-          2.5
-        ],
-        "unconnectedBlockMinElements": 4
+        "profileHints": {
+          "business_process": {
+            "direction": "DOWN",
+            "equalise": "height",
+            "useContainerEngine": true,
+            "_why": "Measured on the reference model: lanes are vertical, the flow runs top-down, every lane shares the pool's height."
+          },
+          "use_case": {
+            "direction": "DOWN",
+            "equalise": "none",
+            "useContainerEngine": true
+          },
+          "requirement": {
+            "direction": "DOWN",
+            "equalise": "none",
+            "useContainerEngine": true
+          },
+          "actor_catalog": {
+            "direction": "DOWN",
+            "equalise": "none",
+            "useContainerEngine": true
+          },
+          "archimate": {
+            "direction": "DOWN",
+            "equalise": "none",
+            "useContainerEngine": false
+          },
+          "generic": {
+            "direction": "DOWN",
+            "equalise": "none",
+            "useContainerEngine": false
+          }
+        },
+        "diagramTypeLayouts": {
+          "class":                { "engine": "dagre", "direction": "TB" },
+          "logical":              { "engine": "dagre", "direction": "TB" },
+          "class diagram":        { "engine": "dagre", "direction": "TB" },
+          "object":               { "engine": "dagre", "direction": "LR" },
+          "component":            { "engine": "dagre", "direction": "LR" },
+          "composite structure":  { "engine": "dagre", "direction": "LR" },
+          "deployment":           { "engine": "dagre", "direction": "TB" },
+          "package":              { "engine": "dagre", "direction": "TB" },
+          "sequence":             { "engine": "sequence", "direction": "LR" },
+          "timing":               { "engine": "sequence", "direction": "LR" },
+          "communication":        { "engine": "d3-force", "direction": "LR" },
+          "collaboration":        { "engine": "d3-force", "direction": "LR" },
+          "interaction":          { "engine": "sequence", "direction": "LR" },
+          "interaction overview": { "engine": "dagre", "direction": "TB" },
+          "activity":             { "engine": "dagre", "direction": "TB" },
+          "state":                { "engine": "dagre", "direction": "LR" },
+          "statechart":           { "engine": "dagre", "direction": "LR" },
+          "state machine":        { "engine": "dagre", "direction": "LR" },
+          "statemachine":         { "engine": "dagre", "direction": "LR" },
+          "usecase":              { "engine": "dagre", "direction": "TB" },
+          "use case":             { "engine": "dagre", "direction": "TB" },
+          "use-case":             { "engine": "dagre", "direction": "TB" },
+          "protocol":             { "engine": "dagre", "direction": "LR" },
+          "archimate":            { "engine": "dagre", "direction": "LR", "_why": "Component-level views (application, technology, implementation) run left to right: pipelines read that way, and with TB every connector of a 3-5 element pipeline collapsed into one vertical line. Layered views (business, motivation, strategy) stay top-down." },
+          "archimate3":           { "engine": "dagre", "direction": "LR" },
+          "technology":           { "engine": "dagre", "direction": "LR" },
+          "application":          { "engine": "dagre", "direction": "LR" },
+          "business":             { "engine": "dagre", "direction": "TB" },
+          "motivation":           { "engine": "dagre", "direction": "TB" },
+          "strategy":             { "engine": "dagre", "direction": "TB" },
+          "implementation":       { "engine": "dagre", "direction": "LR" },
+          "migration":            { "engine": "dagre", "direction": "LR" },
+          "physical":             { "engine": "dagre", "direction": "LR" },
+          "full":                 { "engine": "dagre", "direction": "TB" },
+          "erd":                  { "engine": "dagre", "direction": "LR" },
+          "entity relationship":  { "engine": "dagre", "direction": "LR" },
+          "entity-relationship":  { "engine": "dagre", "direction": "LR" },
+          "data model":           { "engine": "dagre", "direction": "LR" },
+          "database":             { "engine": "dagre", "direction": "LR" },
+          "schema":               { "engine": "dagre", "direction": "LR" },
+          "bpmn":                 { "engine": "dagre", "direction": "LR" },
+          "flowchart":            { "engine": "dagre", "direction": "TB" },
+          "process":              { "engine": "dagre", "direction": "LR" },
+          "workflow":             { "engine": "dagre", "direction": "LR" },
+          "value stream":         { "engine": "dagre", "direction": "LR" },
+          "network":              { "engine": "d3-force", "direction": "LR" },
+          "infrastructure":       { "engine": "d3-force", "direction": "LR" },
+          "topology":             { "engine": "d3-force", "direction": "LR" },
+          "custom":               { "engine": "planar", "direction": "TB" },
+          "free form":            { "engine": "planar", "direction": "TB" },
+          "freeform":             { "engine": "planar", "direction": "TB" },
+          "whiteboard":           { "engine": "planar", "direction": "TB" }
+        },
+        "flowDiagramTypes": ["activity", "state", "statechart", "state machine", "statemachine", "bpmn", "process", "flowchart"]
       }
     },
     {
@@ -470,15 +581,7 @@
           "gapVariance": "soft — 0 is perfectly even sibling spacing.",
           "linesThroughBoxes": "soft — connectors crossing a box they do not touch."
         },
-        "containerTypes": [
-          "Boundary",
-          "Package",
-          "ActivityPartition",
-          "Component",
-          "Node",
-          "ExecutionEnvironment",
-          "Device"
-        ],
+        "containerTypes": ["Boundary", "Package", "ActivityPartition", "Component", "Node", "ExecutionEnvironment", "Device"],
         "note": "For Component and Node the engine derives nesting from MODEL relationships (Aggregation), never from overlapping geometry — a big component drawn over a small one means nothing."
       }
     }

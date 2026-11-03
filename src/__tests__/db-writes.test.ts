@@ -339,11 +339,11 @@ describe("use-case scenarios", () => {
   const gid = () => `{G${++n}}`;
 
   it("builds EA's step XML with levels, triggers and escaping", () => {
-    const xml = scenarioXml([{ text: "Clicks <Save> & \"confirms\"", actor: true }, { text: "Saves", actor: false }, { text: "  ", actor: true }], () => "{X}");
+    const xml = scenarioXml([{ text: "Klikne na <Uložiť> & \"potvrdí\"", actor: true }, { text: "Uloží", actor: false }, { text: "  ", actor: true }], () => "{X}");
     assert.equal(xml,
       '<path>\n' +
-      '\t<step name="Clicks &lt;Save&gt; &amp; &quot;confirms&quot;" guid="{X}" level="1" uses="" useslist="" result="" state="" trigger="1" link=""/>\n' +
-      '\t<step name="Saves" guid="{X}" level="2" uses="" useslist="" result="" state="" trigger="0" link=""/>\n' +
+      '\t<step name="Klikne na &lt;Uložiť&gt; &amp; &quot;potvrdí&quot;" guid="{X}" level="1" uses="" useslist="" result="" state="" trigger="1" link=""/>\n' +
+      '\t<step name="Uloží" guid="{X}" level="2" uses="" useslist="" result="" state="" trigger="0" link=""/>\n' +
       '</path>');
   });
 
@@ -359,10 +359,14 @@ describe("use-case scenarios", () => {
     assert.deepEqual(item!.statements[2]!.params.slice(0, 3), ["Chyba", "Alternate", ""]);
   });
 
-  it("an empty list clears, counted on the delete; bad types are refused", () => {
+  it("an empty list clears and is counted on the element itself; bad types are refused", () => {
     const [item] = useCaseScenarioItems([{ elementGuid: UC, scenarios: [] }], gid);
-    assert.equal(item!.statements.length, 1);
-    assert.equal(item!.statements[0]!.counted, true);
+    assert.equal(item!.statements.length, 2);
+    assert.match(item!.statements[0]!.sql, /^DELETE FROM t_objectscenarios/);
+    assert.equal(item!.statements[0]!.counted, undefined);
+    // nothing to clear must still report an existing use case as applied, not "notFound"
+    assert.match(item!.statements[1]!.sql, /^UPDATE t_object SET ea_guid = ea_guid WHERE ea_guid = \?$/);
+    assert.equal(item!.statements[1]!.counted, true);
     assert.throws(() => useCaseScenarioItems([{ elementGuid: UC, scenarios: [{ name: "x", type: "Main", steps: [] }] }], gid), /scenario type/);
   });
 });

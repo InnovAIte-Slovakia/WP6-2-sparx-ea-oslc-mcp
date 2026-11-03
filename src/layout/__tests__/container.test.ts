@@ -242,10 +242,10 @@ describe("sequence diagrams are not a containment problem", () => {
     // Four participants, no geometry to read and no Aggregation between them: whatever
     // else happens, none of them may be derived as a child of another.
     const participants: DiagramElement[] = [
-      { id: "actor", label: "HR clerk", type: "Actor" },
-      { id: "hr", label: "HR system integration", type: "Component" },
-      { id: "card", label: "Access card management", type: "Component" },
-      { id: "assign", label: "Card assignment", type: "Component" },
+      { id: "actor", label: "Pracovník HR", type: "Actor" },
+      { id: "hr", label: "Integrácia na HR systém", type: "Component" },
+      { id: "card", label: "Správa vstupných kariet", type: "Component" },
+      { id: "assign", label: "Prideľovanie kariet", type: "Component" },
     ];
     const derived = deriveContainment(participants);
     for (const el of derived) {
@@ -350,5 +350,36 @@ describe("ownershipEdges", () => {
                  el("uc", "UseCase"), el("pkg", "Package"), el("r4", "Requirement"), el("r5", "Requirement")];
     const edges = ownershipEdges(els, parentOf, [{ from: "r3", to: "r1" }]);
     assert.deepEqual(edges.map(e => `${e.from}->${e.to}`), ["r1->r2"]);
+  });
+});
+
+describe("a frame's name", () => {
+  // As in a C4 run: a system boundary with a long name around one column of containers.
+  const name = "System Boundary: Rezervačný systém zasadačiek";
+  const els: DiagramElement[] = [
+    { id: "b", type: "Boundary", label: name, stereotype: "Software System", isContainer: true },
+    { id: "web", type: "Component", label: "Web UI", parentId: "b" },
+    { id: "app", type: "Component", label: "Aplikačný server", parentId: "b" },
+    { id: "user", type: "Actor", label: "Recepcia" },
+  ];
+
+  it("gets a frame wide enough for one line, and room above the first member", async () => {
+    const rules = LAYOUT_DEFAULTS.generic;
+    const text = rules.textSizing!;
+    // A person outside using a container inside: an edge across the frame, which lays the whole
+    // graph out at once (INCLUDE_CHILDREN) — where a frame's own options were not honoured.
+    const res = await layoutHierarchical(els, [{ from: "web", to: "app" }, { from: "user", to: "web" }], { rules });
+    const frame = res.positions.get("b")!;
+    assert.ok(frame.width! >= name.length * text.charWidth, `frame ${frame.width} wide`);
+    const firstTop = Math.min(res.positions.get("web")!.y, res.positions.get("app")!.y);
+    // «Software System» and the name, each a line, below the frame's top edge.
+    assert.ok(firstTop - frame.y >= 2 * text.lineHeight + text.paddingY, `first member ${firstTop - frame.y} below the top`);
+  });
+
+  it("is the knowledge base's call: a profile without frameTitle sizes the frame to its contents", async () => {
+    const { frameTitle: _, ...rules } = LAYOUT_DEFAULTS.generic;
+    assert.ok(LAYOUT_DEFAULTS.generic.frameTitle, "the seed's generic profile carries frameTitle");
+    const res = await layoutHierarchical(els, [{ from: "web", to: "app" }], { rules });
+    assert.ok(res.positions.get("b")!.width! < name.length * rules.textSizing!.charWidth);
   });
 });

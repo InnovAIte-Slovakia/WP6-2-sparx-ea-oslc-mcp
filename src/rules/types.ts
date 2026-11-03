@@ -12,6 +12,8 @@
  * anything.
  */
 
+import type { OslcApiSnapshot } from "../oslc-api.js";
+
 export interface RuleDoc {
   /** Stable identifier, e.g. "MCP-DIAG-006" or "LAYOUT_USE_CASE". Unique per store. */
   rule_code: string;
@@ -31,6 +33,13 @@ export interface RuleDoc {
 /** Where rules are read from. Selected by EA_RULES_BACKEND. */
 export type RulesBackend = "mongo" | "file" | "neo4j";
 
+/** What the knowledge base holds about the platform itself: the PCS's own declaration and the verified exceptions to it. */
+export interface PlatformFacts {
+  oslcApi: OslcApiSnapshot;
+  /** Plain connector types the declaration lists but PCS answers with 400 (platform.json, creatable:false). */
+  uncreatableConnectorTypes: string[];
+}
+
 export interface RulesProvider {
   readonly backend: RulesBackend;
   /** Active rules, optionally narrowed to one category. */
@@ -42,6 +51,8 @@ export interface RulesProvider {
   upsert(rule: RuleDoc): Promise<RuleDoc>;
   /** Returns false when no rule with that code existed. */
   remove(ruleCode: string): Promise<boolean>;
+  /** The platform branch, for a backend that holds it; absent or null means "read the seed files". */
+  platformFacts?(): Promise<PlatformFacts | null>;
   close(): Promise<void>;
 }
 
@@ -113,6 +124,11 @@ export interface LayoutRuleData {
   zOrder: { outerContainer: number; container: number; leaf: number };
   /** Omitted to use DEFAULT_TEXT_SIZING. */
   textSizing?: TextSizingRules;
+  /**
+   * A frame (Boundary, Package) widened for its name: up to maxLineWidth the name stays on one
+   * line, beyond it wraps and the top padding grows. Omitted: the frame is sized to its contents.
+   */
+  frameTitle?: { maxLineWidth: number };
   /** Only meaningful on the `sequence` profile. */
   sequence?: SequenceRules;
   /**
@@ -166,6 +182,17 @@ export interface RowsRules {
   unknownLayer?: string;
   /** Elements per line inside one layer's row before it wraps. Omitted or 0: never wraps. */
   maxPerRow?: number;
+  /**
+   * Splits each layer into one row per aspect the catalogue gives its elements, in this
+   * order top to bottom (aspects not listed follow, then elements without one). Omitted or
+   * empty: one row per layer. A mixed layer wrapped by maxPerRow draws its relationships
+   * straight through the boxes between them; split, each aspect has a row of its own.
+   */
+  aspectOrder?: string[];
+  /** Vertical gap between two aspect rows of one layer. Defaults to rowGap. */
+  aspectGap?: number;
+  /** Vertical gap between the wrapped lines of one row. Defaults to the profile's gap. */
+  lineGap?: number;
 }
 
 /**
@@ -185,5 +212,5 @@ export interface LayerCatalogue {
    * prefix, case-insensitively — so one entry recognises the same element whether it was
    * created as "ArchiMate3::ArchiMate_ApplicationComponent" in EA or with a shorter form.
    */
-  elements: Array<{ name: string; layer: string; stereotype?: string; stereotypes?: string[] }>;
+  elements: Array<{ name: string; layer: string; aspect?: string; stereotype?: string; stereotypes?: string[] }>;
 }

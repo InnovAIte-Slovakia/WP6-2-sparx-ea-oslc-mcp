@@ -95,6 +95,24 @@ function runBridge(input: string, timeoutMs: number): Promise<{ stdout: string; 
   });
 }
 
+/**
+ * A bridge error with the credentials taken out. The message goes back to the model as the
+ * tool result — and from there into the conversation, the LLM gateway and its logs — so it
+ * must never carry the password: neither the value itself (a driver or a traceback can echo
+ * the request), nor a connection string's PWD=, nor the payload's "password" field.
+ */
+export function redactDbSecrets(message: string, password: string | undefined): string {
+  let text = message;
+  if (password) {
+    for (const form of new Set([password, JSON.stringify(password).slice(1, -1)])) {
+      text = text.split(form).join("***");
+    }
+  }
+  return text
+    .replace(/(\bPWD\s*=\s*)(\{[^}]*\}|[^;"'\s]*)/gi, "$1***")
+    .replace(/("password"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"***"');
+}
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface DbConfig {
@@ -194,6 +212,14 @@ export interface DiagramLink {
   connectorType: string;
   /** t_connector.Name — for a sequence message this is the message text. */
   connectorName: string;
+  /** t_connector.Stereotype, when set — «include», «trace», ArchiMate_Serving … */
+  stereotype?: string;
+  /**
+   * t_connector.SubType, when set. It carries meaning the type alone does not: an
+   * Aggregation with SubType 'Strong' is a composition, a UseCase connector with
+   * 'Includes' / 'Extends' is «include» / «extend».
+   */
+  subType?: string;
   /**
    * t_connector.SeqNo. The candidate mechanism for sequence-message ordering — read so it
    * can be CHECKED against a hand-drawn diagram rather than assumed. null on connectors
@@ -226,6 +252,18 @@ export interface DiagramConnector {
   targetGuid: string;
   /** t_connector.Stereotype, when read (e.g. «import» on a Package connector). */
   stereotype?: string;
+  /** t_connector.SubType, when read — see DiagramLink.subType. */
+  subType?: string;
+}
+
+/** The t_diagram row itself — what a diagram is, independent of what is drawn on it. */
+export interface DiagramInfo {
+  diagramId: number;
+  /** dg_{GUID} */
+  diagramGuid: string;
+  name: string;
+  /** t_diagram.Diagram_Type — "Logical", "Use Case", "Sequence", … */
+  diagramType: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -456,7 +494,8 @@ export class EaDbClient {
       if (err instanceof SyntaxError) {
         throw new Error("Python bridge returned invalid JSON");
       }
-      throw err;
+      // Every error from here becomes a tool result the model reads.
+      throw new Error(redactDbSecrets(err instanceof Error ? err.message : String(err), this.cfg.password));
     }
   }
 
@@ -1078,12 +1117,12 @@ export class EaDbClient {
 
     const { rows } = await this.runQuery<{
       con_id: string; con_guid: string; con_name: string | null; con_type: string | null;
-      con_stereo: string | null; src_guid: string; tgt_guid: string;
+      con_stereo: string | null; con_subtype: string | null; src_guid: string; tgt_guid: string;
     }>(`
       SELECT
         c.Connector_ID AS con_id,
         c.ea_guid AS con_guid, c.Name AS con_name, c.Connector_Type AS con_type,
-        c.Stereotype AS con_stereo,
+        c.Stereotype AS con_stereo, c.SubType AS con_subtype,
         src.ea_guid AS src_guid, tgt.ea_guid AS tgt_guid
       FROM t_connector c
       JOIN t_object src ON c.Start_Object_ID = src.Object_ID
@@ -1104,6 +1143,7 @@ export class EaDbClient {
       connectorName: r.con_name ?? "",
       connectorType: r.con_type ?? "",
       ...(r.con_stereo ? { stereotype: r.con_stereo } : {}),
+      ...(r.con_subtype ? { subType: r.con_subtype } : {}),
       sourceGuid: `el_${r.src_guid}`,
       targetGuid: `el_${r.tgt_guid}`,
     }));
@@ -1121,12 +1161,12 @@ export class EaDbClient {
     const rawGuid = ensureBraces(diagramGuid.replace(/^dg_/, ""));
     const { rows } = await this.runQuery<{
       DiagramID: string; ConnectorID: string; con_guid: string; con_type: string | null;
-      con_name: string | null; SeqNo: string | null;
+      con_name: string | null; con_stereo: string | null; con_subtype: string | null; SeqNo: string | null;
       Geometry: string | null; Style: string | null; Path: string | null; Hidden: string | null;
       src_guid: string; tgt_guid: string;
     }>(`
       SELECT dl.DiagramID, dl.ConnectorID, c.ea_guid AS con_guid, c.Connector_Type AS con_type,
-             c.Name AS con_name, c.SeqNo,
+             c.Name AS con_name, c.Stereotype AS con_stereo, c.SubType AS con_subtype, c.SeqNo,
              dl.Geometry, dl.Style, dl.Path, dl.Hidden,
              src.ea_guid AS src_guid, tgt.ea_guid AS tgt_guid
       FROM t_diagramlinks dl
@@ -1143,6 +1183,8 @@ export class EaDbClient {
       connectorGuid: `con_${r.con_guid}`,
       connectorType: r.con_type ?? "",
       connectorName: r.con_name ?? "",
+      ...(r.con_stereo ? { stereotype: r.con_stereo } : {}),
+      ...(r.con_subtype ? { subType: r.con_subtype } : {}),
       // t_connector.SeqNo — the candidate mechanism for sequence-message ordering.
       // Read so it can be CHECKED against a hand-drawn diagram rather than assumed.
       seqNo: r.SeqNo === null ? null : Number(r.SeqNo),
@@ -1183,7 +1225,9 @@ export class EaDbClient {
    * attach to it.
    *
    * Idempotent per diagram: an element already on THIS diagram is skipped rather than
-   * duplicated — that conflict is the real one PCS means to prevent, and we keep it.
+   * duplicated — that conflict is the real one PCS means to prevent, and we keep it. It comes
+   * back created: false, so a caller never reports a placement (or the bounds it asked for)
+   * that did not happen.
    */
   async createDiagramObjects(
     diagramGuid: string,
@@ -1205,10 +1249,12 @@ export class EaDbClient {
     );
     const objectIdByGuid = new Map(rows.map(r => [r.ea_guid.toUpperCase(), Number(r.Object_ID)]));
 
-    // DUIDs must not collide with one already on this diagram.
-    const { rows: taken } = await this.runQuery<{ ObjectStyle: string | null }>(
-      "SELECT ObjectStyle FROM t_diagramobjects WHERE Diagram_ID = ?", [diagramId]
+    // What is on this diagram already: those elements are skipped, and new DUIDs must not
+    // collide with theirs.
+    const { rows: taken } = await this.runQuery<{ Object_ID: string; ObjectStyle: string | null }>(
+      "SELECT Object_ID, ObjectStyle FROM t_diagramobjects WHERE Diagram_ID = ?", [diagramId]
     );
+    const onDiagram = new Set(taken.map(t => Number(t.Object_ID)));
     const usedDuids = new Set<string>();
     for (const t of taken) {
       const m = /DUID=([0-9A-F]+)/i.exec(t.ObjectStyle ?? "");
@@ -1233,6 +1279,11 @@ export class EaDbClient {
         results.push({ elementGuid: p.elementGuid, created: false, reason: "Element not found in t_object" });
         continue;
       }
+      if (onDiagram.has(objectId)) {
+        results.push({ elementGuid: p.elementGuid, created: false, reason: "Already on this diagram" });
+        continue;
+      }
+      onDiagram.add(objectId);
       const rect = EaDbClient.toRect(p.bounds);
       statements.push(
         `INSERT INTO t_diagramobjects
@@ -1281,6 +1332,22 @@ export class EaDbClient {
 
     await this.runQuery(statements.join("\n"), params);
     return links.length;
+  }
+
+  /** The diagram's own row, or null when no diagram has this GUID. */
+  async getDiagramInfo(diagramGuid: string): Promise<DiagramInfo | null> {
+    const rawGuid = ensureBraces(diagramGuid.replace(/^dg_/, ""));
+    const { rows } = await this.runQuery<{ Diagram_ID: string; ea_guid: string; Name: string | null; Diagram_Type: string | null }>(
+      "SELECT Diagram_ID, ea_guid, Name, Diagram_Type FROM t_diagram WHERE ea_guid = ?", [rawGuid]
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      diagramId: Number(row.Diagram_ID),
+      diagramGuid: `dg_${row.ea_guid}`,
+      name: row.Name ?? "",
+      diagramType: row.Diagram_Type ?? "",
+    };
   }
 
   async getDiagramId(diagramGuid: string): Promise<number | null> {

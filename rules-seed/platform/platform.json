@@ -484,6 +484,1084 @@
       "name": "User",
       "eaType": "User",
       "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationCollaboration",
+      "name": "Application Collaboration (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationCollaboration",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationComponent",
+      "name": "Application Component (ArchiMate3)",
+      "eaType": "Component",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationComponent",
+      "notes": "ArchiMate3 profile element, created on Component."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationEvent",
+      "name": "Application Event (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationEvent",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationFunction",
+      "name": "Application Function (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationFunction",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationInteraction",
+      "name": "Application Interaction (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationInteraction",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationInterface",
+      "name": "Application Interface (ArchiMate3)",
+      "eaType": "Interface",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationInterface",
+      "notes": "ArchiMate3 profile element, created on Interface."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationProcess",
+      "name": "Application Process (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationProcess",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ApplicationService",
+      "name": "Application Service (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_ApplicationService",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Artifact",
+      "name": "Artifact (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Artifact",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Assessment",
+      "name": "Assessment (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Assessment",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessActor",
+      "name": "Business Actor (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessActor",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessCollaboration",
+      "name": "Business Collaboration (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessCollaboration",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessEvent",
+      "name": "Business Event (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessEvent",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessFunction",
+      "name": "Business Function (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessFunction",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessInteraction",
+      "name": "Business Interaction (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessInteraction",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessInterface",
+      "name": "Business Interface (ArchiMate3)",
+      "eaType": "Interface",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessInterface",
+      "notes": "ArchiMate3 profile element, created on Interface."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessObject",
+      "name": "Business Object (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessObject",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessProcess",
+      "name": "Business Process (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessProcess",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessRole",
+      "name": "Business Role (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessRole",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_BusinessService",
+      "name": "Business Service (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_BusinessService",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Capability",
+      "name": "Capability (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Capability",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_CommunicationNetwork",
+      "name": "Communication Network (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_CommunicationNetwork",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Constraint",
+      "name": "Constraint (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Constraint",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Contract",
+      "name": "Contract (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Contract",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_CourseOfAction",
+      "name": "Course Of Action (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_CourseOfAction",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_DataObject",
+      "name": "Data Object (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_DataObject",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Deliverable",
+      "name": "Deliverable (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Deliverable",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Device",
+      "name": "Device (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Device",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_DistributionNetwork",
+      "name": "Distribution Network (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_DistributionNetwork",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Driver",
+      "name": "Driver (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Driver",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Equipment",
+      "name": "Equipment (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Equipment",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Facility",
+      "name": "Facility (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Facility",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Gap",
+      "name": "Gap (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Gap",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Goal",
+      "name": "Goal (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Goal",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_ImplementationEvent",
+      "name": "Implementation Event (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_ImplementationEvent",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Junction",
+      "name": "Junction (ArchiMate3)",
+      "eaType": "Decision",
+      "stereotype": "ArchiMate3::ArchiMate_Junction",
+      "notes": "ArchiMate3 profile element, created on Decision."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Location",
+      "name": "Location (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Location",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Material",
+      "name": "Material (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Material",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Meaning",
+      "name": "Meaning (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Meaning",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Node",
+      "name": "Node (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Node",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Outcome",
+      "name": "Outcome (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Outcome",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Path",
+      "name": "Path (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Path",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Plateau",
+      "name": "Plateau (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Plateau",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Principle",
+      "name": "Principle (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Principle",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Product",
+      "name": "Product (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Product",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Representation",
+      "name": "Representation (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Representation",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Requirement",
+      "name": "Requirement (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Requirement",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Resource",
+      "name": "Resource (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Resource",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Stakeholder",
+      "name": "Stakeholder (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Stakeholder",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_SystemSoftware",
+      "name": "System Software (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_SystemSoftware",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyCollaboration",
+      "name": "Technology Collaboration (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyCollaboration",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyEvent",
+      "name": "Technology Event (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyEvent",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyFunction",
+      "name": "Technology Function (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyFunction",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyInteraction",
+      "name": "Technology Interaction (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyInteraction",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyInterface",
+      "name": "Technology Interface (ArchiMate3)",
+      "eaType": "Interface",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyInterface",
+      "notes": "ArchiMate3 profile element, created on Interface."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyObject",
+      "name": "Technology Object (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyObject",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyProcess",
+      "name": "Technology Process (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyProcess",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_TechnologyService",
+      "name": "Technology Service (ArchiMate3)",
+      "eaType": "Activity",
+      "stereotype": "ArchiMate3::ArchiMate_TechnologyService",
+      "notes": "ArchiMate3 profile element, created on Activity."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Value",
+      "name": "Value (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_Value",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_WorkPackage",
+      "name": "Work Package (ArchiMate3)",
+      "eaType": "Class",
+      "stereotype": "ArchiMate3::ArchiMate_WorkPackage",
+      "notes": "ArchiMate3 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Activity",
+      "name": "Activity (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::Activity",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::Assignment",
+      "name": "Assignment (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Assignment",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::BPELProcess",
+      "name": "BPELProcess (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::BPELProcess",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::BusinessProcess",
+      "name": "Business Process (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::BusinessProcess",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::Category",
+      "name": "Category (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Category",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::CategoryValue",
+      "name": "Category Value (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::CategoryValue",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::CollaborationModel",
+      "name": "Collaboration Model (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::CollaborationModel",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::ComplexBehaviorDefinition",
+      "name": "Complex Behavior Definition (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::ComplexBehaviorDefinition",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Conversation",
+      "name": "Conversation (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Conversation",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::ConversationModel",
+      "name": "Conversation Model (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::ConversationModel",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::CorrelationKey",
+      "name": "Correlation Key (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::CorrelationKey",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::CorrelationProperty",
+      "name": "Correlation Property (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::CorrelationProperty",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::CorrelationPropertyBinding",
+      "name": "Correlation Property Binding (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::CorrelationPropertyBinding",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::CorrelationPropertyRetrievalExpression",
+      "name": "Correlation Property Retrieval Expression (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::CorrelationPropertyRetrievalExpression",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::CorrelationSubscription",
+      "name": "Correlation Subscription (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::CorrelationSubscription",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::DataObject",
+      "name": "Data Object (BPMN2.0)",
+      "eaType": "Artifact",
+      "stereotype": "BPMN2.0::DataObject",
+      "notes": "BPMN2.0 profile element, created on Artifact."
+    },
+    {
+      "key": "BPMN2.0::DataStore",
+      "name": "Data Store (BPMN2.0)",
+      "eaType": "Artifact",
+      "stereotype": "BPMN2.0::DataStore",
+      "notes": "BPMN2.0 profile element, created on Artifact."
+    },
+    {
+      "key": "BPMN2.0::EndEvent",
+      "name": "End Event (BPMN2.0)",
+      "eaType": "Event",
+      "stereotype": "BPMN2.0::EndEvent",
+      "notes": "BPMN2.0 profile element, created on Event. Also creatable on ObjectNode."
+    },
+    {
+      "key": "BPMN2.0::EndPoint",
+      "name": "End Point (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::EndPoint",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Error",
+      "name": "Error (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Error",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Escalation",
+      "name": "Escalation (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Escalation",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Gateway",
+      "name": "Gateway (BPMN2.0)",
+      "eaType": "Decision",
+      "stereotype": "BPMN2.0::Gateway",
+      "notes": "BPMN2.0 profile element, created on Decision."
+    },
+    {
+      "key": "BPMN2.0::GlobalTask",
+      "name": "Global Task (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::GlobalTask",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::Choreography",
+      "name": "Choreography (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::Choreography",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::ChoreographyModel",
+      "name": "Choreography Model (BPMN2.0)",
+      "eaType": "Activity",
+      "stereotype": "BPMN2.0::ChoreographyModel",
+      "notes": "BPMN2.0 profile element, created on Activity."
+    },
+    {
+      "key": "BPMN2.0::InputOutputBinding",
+      "name": "Input Output Binding (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::InputOutputBinding",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::InputSet",
+      "name": "Input Set (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::InputSet",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Interface",
+      "name": "Interface (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Interface",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::IntermediateEvent",
+      "name": "Intermediate Event (BPMN2.0)",
+      "eaType": "Event",
+      "stereotype": "BPMN2.0::IntermediateEvent",
+      "notes": "BPMN2.0 profile element, created on Event. Also creatable on ObjectNode."
+    },
+    {
+      "key": "BPMN2.0::IOSpecification",
+      "name": "IOSpecification (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::IOSpecification",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::ItemDefinition",
+      "name": "Item Definition (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::ItemDefinition",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Lane",
+      "name": "Lane (BPMN2.0)",
+      "eaType": "ActivityPartition",
+      "stereotype": "BPMN2.0::Lane",
+      "notes": "BPMN2.0 profile element, created on ActivityPartition."
+    },
+    {
+      "key": "BPMN2.0::Message",
+      "name": "Message (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Message",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Operation",
+      "name": "Operation (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Operation",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::OutputSet",
+      "name": "Output Set (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::OutputSet",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Participant",
+      "name": "Participant (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Participant",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::PartnerEntity",
+      "name": "Partner Entity (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::PartnerEntity",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::PartnerRole",
+      "name": "Partner Role (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::PartnerRole",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Pool",
+      "name": "Pool (BPMN2.0)",
+      "eaType": "ActivityPartition",
+      "stereotype": "BPMN2.0::Pool",
+      "notes": "BPMN2.0 profile element, created on ActivityPartition."
+    },
+    {
+      "key": "BPMN2.0::Resource",
+      "name": "Resource (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Resource",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::ResourceParameter",
+      "name": "Resource Parameter (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::ResourceParameter",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::ResourceRole",
+      "name": "Resource Role (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::ResourceRole",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::Signal",
+      "name": "Signal (BPMN2.0)",
+      "eaType": "Class",
+      "stereotype": "BPMN2.0::Signal",
+      "notes": "BPMN2.0 profile element, created on Class."
+    },
+    {
+      "key": "BPMN2.0::StartEvent",
+      "name": "Start Event (BPMN2.0)",
+      "eaType": "Event",
+      "stereotype": "BPMN2.0::StartEvent",
+      "notes": "BPMN2.0 profile element, created on Event. Also creatable on ObjectNode."
+    },
+    {
+      "key": "EAReview::EAReview",
+      "name": "EAReview (EAReview)",
+      "eaType": "Artifact",
+      "stereotype": "EAReview::EAReview",
+      "notes": "EAReview profile element, created on Artifact."
+    },
+    {
+      "key": "GML::ApplicationSchema",
+      "name": "Application Schema (GML)",
+      "eaType": "Package",
+      "stereotype": "GML::ApplicationSchema",
+      "notes": "GML profile element, created on Package."
+    },
+    {
+      "key": "GML::CodeList",
+      "name": "Code List (GML)",
+      "eaType": "Class",
+      "stereotype": "GML::CodeList",
+      "notes": "GML profile element, created on Class."
+    },
+    {
+      "key": "GML::DataType",
+      "name": "Data Type (GML)",
+      "eaType": "Class",
+      "stereotype": "GML::DataType",
+      "notes": "GML profile element, created on Class."
+    },
+    {
+      "key": "GML::Enumeration",
+      "name": "Enumeration (GML)",
+      "eaType": "Enumeration",
+      "stereotype": "GML::Enumeration",
+      "notes": "GML profile element, created on Enumeration."
+    },
+    {
+      "key": "GML::FeatureType",
+      "name": "Feature Type (GML)",
+      "eaType": "Class",
+      "stereotype": "GML::FeatureType",
+      "notes": "GML profile element, created on Class."
+    },
+    {
+      "key": "GML::Leaf",
+      "name": "Leaf (GML)",
+      "eaType": "Package",
+      "stereotype": "GML::Leaf",
+      "notes": "GML profile element, created on Package."
+    },
+    {
+      "key": "GML::Type",
+      "name": "Type (GML)",
+      "eaType": "Class",
+      "stereotype": "GML::Type",
+      "notes": "GML profile element, created on Class."
+    },
+    {
+      "key": "GML::Union",
+      "name": "Union (GML)",
+      "eaType": "Class",
+      "stereotype": "GML::Union",
+      "notes": "GML profile element, created on Class."
+    },
+    {
+      "key": "SysML1.4::allocateActivityPartition",
+      "name": "allocate Activity Partition (SysML1.4)",
+      "eaType": "ActivityPartition",
+      "stereotype": "SysML1.4::allocateActivityPartition",
+      "notes": "SysML1.4 profile element, created on ActivityPartition."
+    },
+    {
+      "key": "SysML1.4::block",
+      "name": "block (SysML1.4)",
+      "eaType": "Class",
+      "stereotype": "SysML1.4::block",
+      "notes": "SysML1.4 profile element, created on Class."
+    },
+    {
+      "key": "SysML1.4::BoundReference",
+      "name": "Bound Reference (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::BoundReference",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::connectorProperty",
+      "name": "connector Property (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::connectorProperty",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::constraintBlock",
+      "name": "constraint Block (SysML1.4)",
+      "eaType": "Class",
+      "stereotype": "SysML1.4::constraintBlock",
+      "notes": "SysML1.4 profile element, created on Class."
+    },
+    {
+      "key": "SysML1.4::constraintProperty",
+      "name": "constraint Property (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::constraintProperty",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::continuous",
+      "name": "continuous (SysML1.4)",
+      "eaType": "ActionPin",
+      "stereotype": "SysML1.4::continuous",
+      "notes": "SysML1.4 profile element, created on ActionPin."
+    },
+    {
+      "key": "SysML1.4::controlOperator",
+      "name": "control Operator (SysML1.4)",
+      "eaType": "Interaction",
+      "stereotype": "SysML1.4::controlOperator",
+      "notes": "SysML1.4 profile element, created on Interaction. Also creatable on Activity."
+    },
+    {
+      "key": "SysML1.4::designConstraint",
+      "name": "design Constraint (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::designConstraint",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::discrete",
+      "name": "discrete (SysML1.4)",
+      "eaType": "ActionPin",
+      "stereotype": "SysML1.4::discrete",
+      "notes": "SysML1.4 profile element, created on ActionPin."
+    },
+    {
+      "key": "SysML1.4::distributedProperty",
+      "name": "distributed Property (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::distributedProperty",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::effbd",
+      "name": "effbd (SysML1.4)",
+      "eaType": "Activity",
+      "stereotype": "SysML1.4::effbd",
+      "notes": "SysML1.4 profile element, created on Activity."
+    },
+    {
+      "key": "SysML1.4::EndPathMultiplicity",
+      "name": "End Path Multiplicity (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::EndPathMultiplicity",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::extendedRequirement",
+      "name": "extended Requirement (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::extendedRequirement",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::FlowPort",
+      "name": "Flow Port (SysML1.4)",
+      "eaType": "Port",
+      "stereotype": "SysML1.4::FlowPort",
+      "notes": "SysML1.4 profile element, created on Port."
+    },
+    {
+      "key": "SysML1.4::FlowProperty",
+      "name": "Flow Property (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::FlowProperty",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::flowSpecification",
+      "name": "flow Specification (SysML1.4)",
+      "eaType": "Interface",
+      "stereotype": "SysML1.4::flowSpecification",
+      "notes": "SysML1.4 profile element, created on Interface."
+    },
+    {
+      "key": "SysML1.4::FullPort",
+      "name": "Full Port (SysML1.4)",
+      "eaType": "Port",
+      "stereotype": "SysML1.4::FullPort",
+      "notes": "SysML1.4 profile element, created on Port."
+    },
+    {
+      "key": "SysML1.4::functionalRequirement",
+      "name": "functional Requirement (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::functionalRequirement",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::InterfaceBlock",
+      "name": "Interface Block (SysML1.4)",
+      "eaType": "Class",
+      "stereotype": "SysML1.4::InterfaceBlock",
+      "notes": "SysML1.4 profile element, created on Class."
+    },
+    {
+      "key": "SysML1.4::interfaceRequirement",
+      "name": "interface Requirement (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::interfaceRequirement",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::model",
+      "name": "model (SysML1.4)",
+      "eaType": "Package",
+      "stereotype": "SysML1.4::model",
+      "notes": "SysML1.4 profile element, created on Package."
+    },
+    {
+      "key": "SysML1.4::moe",
+      "name": "moe (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::moe",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::noBuffer",
+      "name": "no Buffer (SysML1.4)",
+      "eaType": "ObjectNode",
+      "stereotype": "SysML1.4::noBuffer",
+      "notes": "SysML1.4 profile element, created on ObjectNode. Also creatable on Object."
+    },
+    {
+      "key": "SysML1.4::nonStreaming",
+      "name": "non Streaming (SysML1.4)",
+      "eaType": "Activity",
+      "stereotype": "SysML1.4::nonStreaming",
+      "notes": "SysML1.4 profile element, created on Activity."
+    },
+    {
+      "key": "SysML1.4::objectiveFunction",
+      "name": "objective Function (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::objectiveFunction",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::optional",
+      "name": "optional (SysML1.4)",
+      "eaType": "ActivityParameter",
+      "stereotype": "SysML1.4::optional",
+      "notes": "SysML1.4 profile element, created on ActivityParameter."
+    },
+    {
+      "key": "SysML1.4::overwrite",
+      "name": "overwrite (SysML1.4)",
+      "eaType": "ObjectNode",
+      "stereotype": "SysML1.4::overwrite",
+      "notes": "SysML1.4 profile element, created on ObjectNode. Also creatable on Object."
+    },
+    {
+      "key": "SysML1.4::participantProperty",
+      "name": "participant Property (SysML1.4)",
+      "eaType": "Part",
+      "stereotype": "SysML1.4::participantProperty",
+      "notes": "SysML1.4 profile element, created on Part."
+    },
+    {
+      "key": "SysML1.4::performanceRequirement",
+      "name": "performance Requirement (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::performanceRequirement",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::physicalRequirement",
+      "name": "physical Requirement (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::physicalRequirement",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::probability",
+      "name": "probability (SysML1.4)",
+      "eaType": "ActivityParameter",
+      "stereotype": "SysML1.4::probability",
+      "notes": "SysML1.4 profile element, created on ActivityParameter."
+    },
+    {
+      "key": "SysML1.4::ProxyPort",
+      "name": "Proxy Port (SysML1.4)",
+      "eaType": "Port",
+      "stereotype": "SysML1.4::ProxyPort",
+      "notes": "SysML1.4 profile element, created on Port."
+    },
+    {
+      "key": "SysML1.4::rate",
+      "name": "rate (SysML1.4)",
+      "eaType": "ActivityParameter",
+      "stereotype": "SysML1.4::rate",
+      "notes": "SysML1.4 profile element, created on ActivityParameter."
+    },
+    {
+      "key": "SysML1.4::requirement",
+      "name": "requirement (SysML1.4)",
+      "eaType": "Requirement",
+      "stereotype": "SysML1.4::requirement",
+      "notes": "SysML1.4 profile element, created on Requirement."
+    },
+    {
+      "key": "SysML1.4::Stakeholder",
+      "name": "Stakeholder (SysML1.4)",
+      "eaType": "Class",
+      "stereotype": "SysML1.4::Stakeholder",
+      "notes": "SysML1.4 profile element, created on Class."
+    },
+    {
+      "key": "SysML1.4::streaming",
+      "name": "streaming (SysML1.4)",
+      "eaType": "Activity",
+      "stereotype": "SysML1.4::streaming",
+      "notes": "SysML1.4 profile element, created on Activity."
+    },
+    {
+      "key": "SysML1.4::testCase",
+      "name": "test Case (SysML1.4)",
+      "eaType": "Activity",
+      "stereotype": "SysML1.4::testCase",
+      "notes": "SysML1.4 profile element, created on Activity."
+    },
+    {
+      "key": "SysML1.4::ValueType",
+      "name": "Value Type (SysML1.4)",
+      "eaType": "DataType",
+      "stereotype": "SysML1.4::ValueType",
+      "notes": "SysML1.4 profile element, created on DataType."
+    },
+    {
+      "key": "SysML1.4::view",
+      "name": "view (SysML1.4)",
+      "eaType": "Class",
+      "stereotype": "SysML1.4::view",
+      "notes": "SysML1.4 profile element, created on Class."
+    },
+    {
+      "key": "SysML1.4::viewpoint",
+      "name": "viewpoint (SysML1.4)",
+      "eaType": "Class",
+      "stereotype": "SysML1.4::viewpoint",
+      "notes": "SysML1.4 profile element, created on Class."
     }
   ],
   "connectorTypes": [
@@ -579,11 +1657,19 @@
       "meaning": "Two nodes can exchange data. Technology layer only."
     },
     {
+      "key": "abstraction",
+      "name": "Abstraction",
+      "eaType": "Abstraction",
+      "creatable": false,
+      "fallsBackTo": "dependency",
+      "meaning": "Listed in the PCS link-type declaration (cflinktype) but REJECTED with HTTP 400 when created. Use Dependency."
+    },
+    {
       "key": "composition",
-      "name": "Composition (ArchiMate/UML)",
+      "name": "Composition (UML)",
       "creatable": false,
       "fallsBackTo": "aggregation",
-      "meaning": "REJECTED by this PCS with HTTP 400. Use Aggregation and state the stronger ownership in the connector name or notes."
+      "meaning": "REJECTED by this PCS with HTTP 400 as a plain UML connector. Use Aggregation and state the stronger ownership in the name or notes. A profile that defines composition creates it as its own type (ArchiMate3::ArchiMate_Composition)."
     },
     {
       "key": "realization_us",
@@ -600,27 +1686,6 @@
       "meaning": "REJECTED by this PCS with HTTP 400 and absent from the model's link-type catalogue. Use Dependency and put 'Trace' in the connector name."
     },
     {
-      "key": "serving",
-      "name": "Serving (ArchiMate)",
-      "creatable": false,
-      "fallsBackTo": "usage",
-      "meaning": "Not an EA connector type. Model as Usage from the consumer to the provider."
-    },
-    {
-      "key": "assignment",
-      "name": "Assignment (ArchiMate)",
-      "creatable": false,
-      "fallsBackTo": "association",
-      "meaning": "Not an EA connector type. Model as Association between the active element and the behaviour it performs."
-    },
-    {
-      "key": "triggering",
-      "name": "Triggering (ArchiMate)",
-      "creatable": false,
-      "fallsBackTo": "control_flow",
-      "meaning": "Not an EA connector type. Model as ControlFlow."
-    },
-    {
       "key": "include",
       "name": "Include (UML use case)",
       "creatable": false,
@@ -633,20 +1698,6 @@
       "creatable": false,
       "fallsBackTo": "dependency",
       "meaning": "REJECTED by this PCS with HTTP 400. Use Dependency named 'extend'."
-    },
-    {
-      "key": "flow_am",
-      "name": "Flow (ArchiMate)",
-      "creatable": false,
-      "fallsBackTo": "information_flow",
-      "meaning": "Not an EA connector type. Model as InformationFlow."
-    },
-    {
-      "key": "access_am",
-      "name": "Access (ArchiMate)",
-      "creatable": false,
-      "fallsBackTo": "object_flow",
-      "meaning": "Not an EA connector type. Model as ObjectFlow from the behaviour to the data it touches."
     },
     {
       "key": "assembly",
@@ -759,6 +1810,286 @@
       "eaType": "UseCase",
       "creatable": true,
       "meaning": "Declared by the PCS link-type catalogue. No methodology guidance written for it yet."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Access",
+      "name": "Access (ArchiMate3)",
+      "eaType": "Dependency",
+      "stereotype": "ArchiMate3::ArchiMate_Access",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Dependency."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Aggregation",
+      "name": "Aggregation (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_Aggregation",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Assignment",
+      "name": "Assignment (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_Assignment",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Association",
+      "name": "Association (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_Association",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_CommunicationNetwork",
+      "name": "Communication Network (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_CommunicationNetwork",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Composition",
+      "name": "Composition (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_Composition",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_DistributionNetwork",
+      "name": "Distribution Network (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_DistributionNetwork",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Flow",
+      "name": "Flow (ArchiMate3)",
+      "eaType": "ControlFlow",
+      "stereotype": "ArchiMate3::ArchiMate_Flow",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on ControlFlow."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Influence",
+      "name": "Influence (ArchiMate3)",
+      "eaType": "ControlFlow",
+      "stereotype": "ArchiMate3::ArchiMate_Influence",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on ControlFlow."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Path",
+      "name": "Path (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_Path",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Realization",
+      "name": "Realization (ArchiMate3)",
+      "eaType": "Dependency",
+      "stereotype": "ArchiMate3::ArchiMate_Realization",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Dependency."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Serving",
+      "name": "Serving (ArchiMate3)",
+      "eaType": "Association",
+      "stereotype": "ArchiMate3::ArchiMate_Serving",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Association."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Specialization",
+      "name": "Specialization (ArchiMate3)",
+      "eaType": "Generalization",
+      "stereotype": "ArchiMate3::ArchiMate_Specialization",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on Generalization."
+    },
+    {
+      "key": "ArchiMate3::ArchiMate_Triggering",
+      "name": "Triggering (ArchiMate3)",
+      "eaType": "ControlFlow",
+      "stereotype": "ArchiMate3::ArchiMate_Triggering",
+      "creatable": true,
+      "meaning": "ArchiMate3 profile relationship, on ControlFlow."
+    },
+    {
+      "key": "BPMN2.0::Association",
+      "name": "Association (BPMN2.0)",
+      "eaType": "Dependency",
+      "stereotype": "BPMN2.0::Association",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on Dependency."
+    },
+    {
+      "key": "BPMN2.0::ConversationLink",
+      "name": "Conversation Link (BPMN2.0)",
+      "eaType": "Association",
+      "stereotype": "BPMN2.0::ConversationLink",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on Association."
+    },
+    {
+      "key": "BPMN2.0::DataAssociation",
+      "name": "Data Association (BPMN2.0)",
+      "eaType": "Dependency",
+      "stereotype": "BPMN2.0::DataAssociation",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on Dependency."
+    },
+    {
+      "key": "BPMN2.0::DataInputAssociation",
+      "name": "Data Input Association (BPMN2.0)",
+      "eaType": "Dependency",
+      "stereotype": "BPMN2.0::DataInputAssociation",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on Dependency."
+    },
+    {
+      "key": "BPMN2.0::DataOutputAssociation",
+      "name": "Data Output Association (BPMN2.0)",
+      "eaType": "Dependency",
+      "stereotype": "BPMN2.0::DataOutputAssociation",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on Dependency."
+    },
+    {
+      "key": "BPMN2.0::MessageFlow",
+      "name": "Message Flow (BPMN2.0)",
+      "eaType": "ControlFlow",
+      "stereotype": "BPMN2.0::MessageFlow",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on ControlFlow."
+    },
+    {
+      "key": "BPMN2.0::SequenceFlow",
+      "name": "Sequence Flow (BPMN2.0)",
+      "eaType": "ControlFlow",
+      "stereotype": "BPMN2.0::SequenceFlow",
+      "creatable": true,
+      "meaning": "BPMN2.0 profile relationship, on ControlFlow."
+    },
+    {
+      "key": "GML::Aggregation",
+      "name": "Aggregation (GML)",
+      "eaType": "Association",
+      "stereotype": "GML::Aggregation",
+      "creatable": true,
+      "meaning": "GML profile relationship, on Association."
+    },
+    {
+      "key": "GML::Composition",
+      "name": "Composition (GML)",
+      "eaType": "Association",
+      "stereotype": "GML::Composition",
+      "creatable": true,
+      "meaning": "GML profile relationship, on Association."
+    },
+    {
+      "key": "SysML1.4::allocate",
+      "name": "allocate (SysML1.4)",
+      "eaType": "Abstraction",
+      "stereotype": "SysML1.4::allocate",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Abstraction."
+    },
+    {
+      "key": "SysML1.4::BindingConnector",
+      "name": "Binding Connector (SysML1.4)",
+      "eaType": "Connector",
+      "stereotype": "SysML1.4::BindingConnector",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Connector."
+    },
+    {
+      "key": "SysML1.4::conform",
+      "name": "conform (SysML1.4)",
+      "eaType": "Generalization",
+      "stereotype": "SysML1.4::conform",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Generalization."
+    },
+    {
+      "key": "SysML1.4::copy",
+      "name": "copy (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::copy",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::deriveReqt",
+      "name": "derive Reqt (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::deriveReqt",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::ElementImport",
+      "name": "Element Import (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::ElementImport",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::Expose",
+      "name": "Expose (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::Expose",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::itemFlow",
+      "name": "item Flow (SysML1.4)",
+      "eaType": "InformationFlow",
+      "stereotype": "SysML1.4::itemFlow",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on InformationFlow."
+    },
+    {
+      "key": "SysML1.4::refine",
+      "name": "refine (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::refine",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::satisfy",
+      "name": "satisfy (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::satisfy",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::trace",
+      "name": "trace (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::trace",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
+    },
+    {
+      "key": "SysML1.4::verify",
+      "name": "verify (SysML1.4)",
+      "eaType": "Dependency",
+      "stereotype": "SysML1.4::verify",
+      "creatable": true,
+      "meaning": "SysML1.4 profile relationship, on Dependency."
     }
   ],
   "diagramTypes": [
@@ -772,7 +2103,7 @@
       "key": "class_diagram",
       "name": "Class diagram",
       "eaType": "Logical",
-      "notes": "UML class diagram — EA calls the type 'Logical'. Also the type to use for ArchiMate views, whose MDG binding OSLC cannot set."
+      "notes": "UML class diagram — EA calls the type 'Logical'. A profile's views have their own diagram types (ArchiMate3::Application, …), created through ea_create_diagram's stereotype."
     },
     {
       "key": "sequence_diagram",
@@ -802,7 +2133,7 @@
       "key": "collaboration_diagram",
       "name": "Collaboration diagram",
       "eaType": "Collaboration",
-      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+      "notes": "UML communication diagram — EA calls the type 'Collaboration'."
     },
     {
       "key": "composite_structure_diagram",
@@ -838,7 +2169,7 @@
       "key": "statechart_diagram",
       "name": "Statechart diagram",
       "eaType": "Statechart",
-      "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+      "notes": "UML state machine diagram — EA calls the type 'Statechart'."
     },
     {
       "key": "timing_diagram",
@@ -851,6 +2182,153 @@
       "name": "Use Case diagram",
       "eaType": "Use Case",
       "notes": "Declared by the PCS resource shape. No methodology guidance written for it yet."
+    },
+    {
+      "key": "ArchiMate3::Application",
+      "name": "Application (ArchiMate3)",
+      "eaType": "Logical",
+      "stereotype": "ArchiMate3::Application",
+      "notes": "ArchiMate3 profile diagram, created on Logical."
+    },
+    {
+      "key": "ArchiMate3::Business",
+      "name": "Business (ArchiMate3)",
+      "eaType": "Logical",
+      "stereotype": "ArchiMate3::Business",
+      "notes": "ArchiMate3 profile diagram, created on Logical."
+    },
+    {
+      "key": "ArchiMate3::Implementation",
+      "name": "Implementation (ArchiMate3)",
+      "eaType": "Logical",
+      "stereotype": "ArchiMate3::Implementation",
+      "notes": "ArchiMate3 profile diagram, created on Logical."
+    },
+    {
+      "key": "ArchiMate3::Motivation",
+      "name": "Motivation (ArchiMate3)",
+      "eaType": "Logical",
+      "stereotype": "ArchiMate3::Motivation",
+      "notes": "ArchiMate3 profile diagram, created on Logical."
+    },
+    {
+      "key": "ArchiMate3::Technology",
+      "name": "Technology (ArchiMate3)",
+      "eaType": "Logical",
+      "stereotype": "ArchiMate3::Technology",
+      "notes": "ArchiMate3 profile diagram, created on Logical."
+    },
+    {
+      "key": "BPMN2.0::BPEL",
+      "name": "BPEL (BPMN2.0)",
+      "eaType": "Analysis",
+      "stereotype": "BPMN2.0::BPEL",
+      "notes": "BPMN2.0 profile diagram, created on Analysis."
+    },
+    {
+      "key": "BPMN2.0::Business Process",
+      "name": "Business Process (BPMN2.0)",
+      "eaType": "Analysis",
+      "stereotype": "BPMN2.0::Business Process",
+      "notes": "BPMN2.0 profile diagram, created on Analysis."
+    },
+    {
+      "key": "BPMN2.0::Collaboration",
+      "name": "Collaboration (BPMN2.0)",
+      "eaType": "Analysis",
+      "stereotype": "BPMN2.0::Collaboration",
+      "notes": "BPMN2.0 profile diagram, created on Analysis."
+    },
+    {
+      "key": "BPMN2.0::Conversation",
+      "name": "Conversation (BPMN2.0)",
+      "eaType": "Analysis",
+      "stereotype": "BPMN2.0::Conversation",
+      "notes": "BPMN2.0 profile diagram, created on Analysis."
+    },
+    {
+      "key": "BPMN2.0::Choreography",
+      "name": "Choreography (BPMN2.0)",
+      "eaType": "Analysis",
+      "stereotype": "BPMN2.0::Choreography",
+      "notes": "BPMN2.0 profile diagram, created on Analysis."
+    },
+    {
+      "key": "EAReview::EAReview",
+      "name": "EAReview (EAReview)",
+      "eaType": "Custom",
+      "stereotype": "EAReview::EAReview",
+      "notes": "EAReview profile diagram, created on Custom."
+    },
+    {
+      "key": "GML::GML",
+      "name": "GML (GML)",
+      "eaType": "Logical",
+      "stereotype": "GML::GML",
+      "notes": "GML profile diagram, created on Logical."
+    },
+    {
+      "key": "SysML1.4::Activity",
+      "name": "Activity (SysML1.4)",
+      "eaType": "Activity",
+      "stereotype": "SysML1.4::Activity",
+      "notes": "SysML1.4 profile diagram, created on Activity."
+    },
+    {
+      "key": "SysML1.4::BlockDefinition",
+      "name": "Block Definition (SysML1.4)",
+      "eaType": "Logical",
+      "stereotype": "SysML1.4::BlockDefinition",
+      "notes": "SysML1.4 profile diagram, created on Logical."
+    },
+    {
+      "key": "SysML1.4::InternalBlock",
+      "name": "Internal Block (SysML1.4)",
+      "eaType": "CompositeStructure",
+      "stereotype": "SysML1.4::InternalBlock",
+      "notes": "SysML1.4 profile diagram, created on CompositeStructure."
+    },
+    {
+      "key": "SysML1.4::Package",
+      "name": "Package (SysML1.4)",
+      "eaType": "Package",
+      "stereotype": "SysML1.4::Package",
+      "notes": "SysML1.4 profile diagram, created on Package."
+    },
+    {
+      "key": "SysML1.4::Parametric",
+      "name": "Parametric (SysML1.4)",
+      "eaType": "CompositeStructure",
+      "stereotype": "SysML1.4::Parametric",
+      "notes": "SysML1.4 profile diagram, created on CompositeStructure."
+    },
+    {
+      "key": "SysML1.4::Requirement",
+      "name": "Requirement (SysML1.4)",
+      "eaType": "Custom",
+      "stereotype": "SysML1.4::Requirement",
+      "notes": "SysML1.4 profile diagram, created on Custom."
+    },
+    {
+      "key": "SysML1.4::Sequence",
+      "name": "Sequence (SysML1.4)",
+      "eaType": "Sequence",
+      "stereotype": "SysML1.4::Sequence",
+      "notes": "SysML1.4 profile diagram, created on Sequence."
+    },
+    {
+      "key": "SysML1.4::StateMachine",
+      "name": "State Machine (SysML1.4)",
+      "eaType": "Statechart",
+      "stereotype": "SysML1.4::StateMachine",
+      "notes": "SysML1.4 profile diagram, created on Statechart."
+    },
+    {
+      "key": "SysML1.4::UseCase",
+      "name": "Use Case (SysML1.4)",
+      "eaType": "Use Case",
+      "stereotype": "SysML1.4::UseCase",
+      "notes": "SysML1.4 profile diagram, created on Use Case."
     }
   ]
 }

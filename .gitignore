@@ -11,6 +11,11 @@ dist/
 .npm-cache/
 .layout-cache/
 
+# ── Python (assistant/api) ───────────────────────────────────────────────────
+.venv/
+__pycache__/
+.pytest_cache/
+
 # ── Windows artefacts ────────────────────────────────────────────────────────
 # 'nul' is a Windows device name that appears as a phantom file in some tools
 nul
@@ -22,12 +27,14 @@ test-mcp.mjs
 
 # ── Proprietary methodologies ────────────────────────────────────────────────
 # A methodology under rules-seed/methodology/ is somebody's intellectual property and is
-# often classified. Only the public ones ship — the worked EXAMPLE and ArchiMate 3.1, which
-# encodes an open standard, not anyone's interpretation of it. Every other directory is
-# ignored. Keep your own alongside them — it will not be committed.
+# often classified. Only the public ones ship — the worked EXAMPLE, ArchiMate 3.1, TOGAF 10 and the
+# C4 model, which encode open standards (in this project's own words), not anyone's interpretation of
+# them. Every other directory is ignored. Keep your own alongside them — it will not be committed.
 rules-seed/methodology/*
 !rules-seed/methodology/example/
 !rules-seed/methodology/archimate/
+!rules-seed/methodology/togaf/
+!rules-seed/methodology/c4/
 
 # ── Local credentials and scratch ────────────────────────────────────────────
 *.pem
@@ -38,9 +45,3 @@ rules-seed/methodology/*
 gen-arch-diagram.mjs
 docs/architecture.html
 
-
-# ── Local tooling and knowledge-base exports ─────────────────────────────────
-.claude/
-kb-dump/
-*.dump
-*.cypher

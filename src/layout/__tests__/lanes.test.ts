@@ -1,9 +1,9 @@
 /**
  * Swimlanes: steps ranked by the whole flow, on rows every lane shares.
  *
- * Regression for the booking process in DIAGRAM_MATRIX_TEST: lanes are laid out one by
+ * Regression for the booking process in the test model: lanes are laid out one by
  * one, so a lane whose steps connect only THROUGH another lane got them in arbitrary order
- * — step 1 ("Enter criteria") sat below step 3 ("Select room") in the same lane and
+ * — step 1 ("Zadať kritériá") sat below step 3 ("Vybrať miestnosť") in the same lane and
  * the flow read bottom-up.
  */
 import { describe, it } from "node:test";

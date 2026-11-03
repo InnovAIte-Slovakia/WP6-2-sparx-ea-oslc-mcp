@@ -1,0 +1,238 @@
+{
+  "_comment": "TOGAF 10 (The Open Group) as a public, publishable methodology: the Architecture Development Method summarised in this project's own words, one rule per phase plus the principles that bind them all. The standard is the reference; nothing here is quoted from it. TOGAF prescribes what to decide and deliver, not a notation — the notation comes from the methodology applied alongside it (ArchiMate by default), which is why no rule here names an EA type.",
+  "rules": [
+    {
+      "rule_code": "TOGAF-ADM-001",
+      "rule_name": "The ADM is iterative and tailored",
+      "rule_category": "method",
+      "priority": "binding",
+      "rule_description": "Run the phases as a cycle that is revisited, scoped to the problem at hand, not as a one-pass waterfall.",
+      "rule_data": {
+        "statement": "Do only the phases and the depth the request needs, and say which ones you did. A request for an application architecture is phase C; it reads what phases A and B decided and does not redo them.",
+        "iteration": "Architecture is developed in iterations — across phases (A to D refine one another) and across cycles (phase H can start a new one). Revisit an earlier phase when a later one shows it was wrong.",
+        "tailoring": "The organisation's own method (its methodology in this knowledge base) may rename, merge or add steps. Where it does, it leads; TOGAF fills what it leaves open."
+      }
+    },
+    {
+      "rule_code": "TOGAF-ADM-002",
+      "rule_name": "Baseline, target and gap in every domain phase",
+      "rule_category": "method",
+      "priority": "binding",
+      "rule_description": "Phases B, C and D each describe the architecture as it is, as it should be, and what has to change between the two.",
+      "rule_data": {
+        "statement": "For each domain, describe the baseline (as-is) and the target (to-be), then list the gaps: what is new, what changes, what goes. A target without a baseline hides the cost of the change; a gap list is what phases E and F plan from.",
+        "whenNoBaseline": "When there is nothing to start from (a new system), say so and record the gaps as all-new.",
+        "inTheModel": "Keep baseline and target apart — separate packages or views — and mark each element's state, so the gap is visible in the model and not only in prose."
+      }
+    },
+    {
+      "rule_code": "TOGAF-ADM-003",
+      "rule_name": "Stakeholder concerns decide the views",
+      "rule_category": "method",
+      "priority": "binding",
+      "rule_description": "Every view answers concerns of named stakeholders, through a viewpoint chosen for those concerns.",
+      "rule_data": {
+        "statement": "Before drawing, name who the view is for and what they need to know; pick the viewpoint that answers that and nothing more. One concern per view.",
+        "source": "TOGAF's views and viewpoints follow ISO/IEC/IEEE 42010.",
+        "withArchiMate": "The viewpoints of the methodology applied alongside (ArchiMate's motivation, application cooperation, layered … views) are the ready-made answers to the usual concerns."
+      }
+    },
+    {
+      "rule_code": "TOGAF-ADM-004",
+      "rule_name": "Requirements are managed in one place and traced",
+      "rule_category": "method",
+      "priority": "binding",
+      "rule_description": "Architecture requirements live in one managed set that every phase reads and adds to.",
+      "rule_data": {
+        "statement": "Record each requirement once, with where it came from (stakeholder, driver, phase) and what realises it. A phase that finds a new requirement adds it to the set rather than keeping it locally.",
+        "trace": "From driver and goal to requirement, and from requirement to the architecture elements that realise it — so a change in either direction shows what it affects."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-PRELIMINARY",
+      "rule_name": "Preliminary phase",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "What the preliminary phase decides before any architecture is developed.",
+      "rule_data": {
+        "objectives": ["scope of the architecture capability and who governs it", "how TOGAF is tailored to the organisation", "the architecture principles"],
+        "outputs": ["architecture principles", "tailored method", "organisational model for enterprise architecture", "architecture repository set-up"],
+        "principles": "Each principle has a name, a statement, its rationale and its implications. Later phases check their decisions against them.",
+        "artifacts": ["principles catalogue"],
+        "doneWhen": "The principles are agreed and the way of working is known."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-A",
+      "rule_name": "Phase A — Architecture Vision",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "Scope, stakeholders, drivers, goals and the outline target, agreed before detailed work starts.",
+      "rule_data": {
+        "objectives": [
+          "who the stakeholders are and what concerns them",
+          "which business goals and drivers the work answers",
+          "the scope and constraints",
+          "an outline of the target and the value it brings"
+        ],
+        "inputs": ["request for architecture work", "architecture principles"],
+        "outputs": ["statement of architecture work", "architecture vision", "stakeholder map", "initial requirements"],
+        "artifacts": ["stakeholder map matrix", "value chain diagram", "solution concept diagram"],
+        "doneWhen": "The statement of architecture work is agreed with the sponsor."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-B",
+      "rule_name": "Phase B — Business Architecture",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "The business as it is and as it should be, and the gaps between.",
+      "rule_data": {
+        "objectives": ["organisation and actors", "capabilities and value streams", "business processes, functions and services", "the information the business uses"],
+        "inputs": ["architecture vision", "principles", "requirements"],
+        "outputs": ["baseline and target business architecture", "gap analysis", "business requirements"],
+        "artifacts": [
+          "organisation and actor catalogue",
+          "business service and function catalogue",
+          "capability map",
+          "value stream map",
+          "business process diagram",
+          "business service / information diagram"
+        ],
+        "doneWhen": "Baseline, target and gaps are described and reviewed with the business stakeholders."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-C-DATA",
+      "rule_name": "Phase C — Data Architecture",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "The data the business needs, who owns it and which applications use it.",
+      "rule_data": {
+        "objectives": ["the main data entities and their relationships", "which business function and application owns and uses each", "data lifecycle and quality concerns"],
+        "inputs": ["business architecture (the information it uses)", "requirements"],
+        "outputs": ["baseline and target data architecture", "gap analysis", "data requirements"],
+        "artifacts": [
+          "data entity / data component catalogue",
+          "data entity / business function matrix",
+          "application / data matrix",
+          "logical data diagram",
+          "data lifecycle diagram"
+        ],
+        "notation": "Data entities are passive structure on the application layer — data objects in ArchiMate.",
+        "doneWhen": "Every entity the business architecture names is placed, owned and used by someone."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-C-APPLICATION",
+      "rule_name": "Phase C — Application Architecture",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "The applications that support the business, what they offer each other and the business, and the gaps.",
+      "rule_data": {
+        "objectives": [
+          "the applications and what each one does",
+          "the services and interfaces they offer",
+          "how they exchange data",
+          "which business functions and users they support"
+        ],
+        "inputs": ["business architecture", "data architecture", "requirements"],
+        "outputs": ["baseline and target application architecture", "gap analysis", "application requirements"],
+        "artifacts": [
+          "application portfolio catalogue",
+          "interface catalogue",
+          "application / organisation matrix",
+          "application / function matrix",
+          "application communication diagram",
+          "application and user location diagram"
+        ],
+        "notation": "With ArchiMate: applications are application components, what they offer are application services through application interfaces, data exchanged are data objects; the communication diagram is the application cooperation view.",
+        "doneWhen": "Every business function the target needs is supported by an application service, and every exchange between applications is shown."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-D",
+      "rule_name": "Phase D — Technology Architecture",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "The platforms the applications run on, as they are and as they should be.",
+      "rule_data": {
+        "objectives": ["nodes, devices and system software", "networks and locations", "technology services the applications use", "technology standards"],
+        "inputs": ["application architecture", "data architecture", "requirements"],
+        "outputs": ["baseline and target technology architecture", "gap analysis", "technology requirements"],
+        "artifacts": [
+          "technology standards catalogue",
+          "technology portfolio catalogue",
+          "application / technology matrix",
+          "environments and locations diagram",
+          "platform decomposition diagram",
+          "network computing diagram"
+        ],
+        "doneWhen": "Every application of the target runs on a named platform, in a named environment."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-E",
+      "rule_name": "Phase E — Opportunities and Solutions",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "From gaps to work packages and transition architectures.",
+      "rule_data": {
+        "objectives": ["consolidate the gaps of phases B to D", "group them into work packages", "decide the transition architectures"],
+        "outputs": ["consolidated gaps, solutions and dependencies", "work packages", "transition architectures"],
+        "artifacts": ["project context diagram", "benefits diagram"],
+        "doneWhen": "Every gap is covered by a work package."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-F",
+      "rule_name": "Phase F — Migration Planning",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "The roadmap and the implementation and migration plan.",
+      "rule_data": {
+        "objectives": ["order the work packages by value, cost, risk and dependency", "plan the transitions"],
+        "outputs": ["architecture roadmap", "implementation and migration plan"],
+        "artifacts": ["roadmap of work packages and plateaus"],
+        "doneWhen": "The plan is agreed and each work package has an owner."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-G",
+      "rule_name": "Phase G — Implementation Governance",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "Keeping delivery in line with the target architecture.",
+      "rule_data": {
+        "objectives": ["architecture contracts with the delivery projects", "compliance reviews"],
+        "outputs": ["architecture contracts", "compliance assessments", "change requests"],
+        "doneWhen": "Each delivered part has passed its compliance review or has an agreed exception."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-H",
+      "rule_name": "Phase H — Architecture Change Management",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "Watching the delivered architecture and deciding how changes are handled.",
+      "rule_data": {
+        "objectives": ["monitor drivers, technology and the business for change", "classify each change: in place, through governance, or a new ADM cycle"],
+        "outputs": ["change requests", "a new request for architecture work when a change is large"],
+        "doneWhen": "Each change request has a decision."
+      }
+    },
+    {
+      "rule_code": "TOGAF-PH-REQUIREMENTS",
+      "rule_name": "Requirements Management",
+      "rule_category": "phase",
+      "priority": "recommended",
+      "rule_description": "The central, traced set of architecture requirements.",
+      "rule_data": {
+        "objectives": ["one managed set of requirements", "each traced to its origin and to what realises it", "changes to requirements assessed for impact"],
+        "outputs": ["requirements repository", "requirements impact assessments"],
+        "artifacts": ["requirements catalogue", "requirements traceability"],
+        "doneWhen": "Every requirement has an origin and, in the target, something that realises it."
+      }
+    }
+  ]
+}

@@ -7,7 +7,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { sizeForLabel, countWrappedLines, isFixedGlyph, DEFAULT_TEXT_SIZING } from "../text-sizing.js";
+import { sizeForLabel, countWrappedLines, grownToLabel, isFixedGlyph, DEFAULT_TEXT_SIZING } from "../text-sizing.js";
 
 const R = DEFAULT_TEXT_SIZING;
 
@@ -72,7 +72,7 @@ describe("sizeForLabel", () => {
 
   it("prefers landscape boxes", () => {
     // A caption long enough to need several lines should still be wider than tall.
-    const s = sizeForLabel("The system lets the organiser confirm the meeting-room booking");
+    const s = sizeForLabel("Systém umožní pridelenie aktivovanej vstupnej karty pracovníkovi");
     assert.ok(s.width > s.height, `${s.width}x${s.height} is portrait`);
   });
 
@@ -94,5 +94,36 @@ describe("isFixedGlyph", () => {
 
   it("leaves ordinary boxes to be text-sized", () => {
     for (const t of ["Requirement", "UseCase", "Activity", "Class"]) assert.ok(!isFixedGlyph(t));
+  });
+});
+
+describe("grownToLabel", () => {
+  const rules = DEFAULT_TEXT_SIZING;
+
+  it("grows a kept box until the stereotype and the name fit (a C4 run's 90×42 box)", () => {
+    const grown = grownToLabel({ width: 90, height: 42 }, "Kalendárový systém", "External Software System", rules);
+    const keyword = "«External Software System»";
+    assert.ok(grown.width >= keyword.length * rules.charWidth + rules.paddingX, `width ${grown.width}`);
+    const usable = grown.width - rules.paddingX;
+    const lines = countWrappedLines(keyword, usable, rules.charWidth) + countWrappedLines("Kalendárový systém", usable, rules.charWidth);
+    assert.ok(grown.height >= lines * rules.lineHeight + rules.paddingY, `height ${grown.height}`);
+  });
+
+  it("never shrinks a box that already holds its caption", () => {
+    assert.deepEqual(grownToLabel({ width: 400, height: 200 }, "Web UI", "Container", rules), { width: 400, height: 200 });
+  });
+
+  it("names a profile stereotype by its short name, as EA draws it", () => {
+    const qualified = grownToLabel({ width: 10, height: 10 }, "X", "ArchiMate3::ArchiMate_ApplicationComponent", rules);
+    const short = grownToLabel({ width: 10, height: 10 }, "X", "ArchiMate_ApplicationComponent", rules);
+    assert.deepEqual(qualified, short);
+  });
+
+  it("widens no further than maxWidth: beyond it the caption wraps and the box grows down", () => {
+    const word = "x".repeat(100);   // one unbreakable word, wider than maxWidth
+    const grown = grownToLabel({ width: 90, height: 42 }, word, undefined, rules);
+    assert.equal(grown.width, rules.maxWidth);
+    const lines = countWrappedLines(word, rules.maxWidth - rules.paddingX, rules.charWidth);
+    assert.ok(lines > 2 && grown.height >= lines * rules.lineHeight + rules.paddingY, `height ${grown.height}`);
   });
 });

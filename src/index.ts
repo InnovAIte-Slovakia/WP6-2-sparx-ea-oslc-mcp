@@ -23,50 +23,14 @@ import { loadConfig, ServerConfig, TransportMode } from "./config.js";
 import { EaPcsClient } from "./ea-client.js";
 import { registerEnabledTools } from "./tools.js";
 import { registerRulesResources } from "./rules/resources.js";
+import { registerAssistantPrompts } from "./rules/prompts.js";
+import { mcpRequestAuthorized, openEndpointWarning } from "./http-auth.js";
 import { contextFromHeaders, runInRequestContext } from "./request-context.js";
+import { keepPlatformCatalogCurrent } from "./platform-source.js";
+import { keepServerTextsCurrent, serverInstructions } from "./server-texts.js";
+import { getRulesProvider } from "./rules/index.js";
 
 const config = loadConfig();
-
-/**
- * Methodology instructions.
- *
- * The knowledge base is ea-mcp's own — a Neo4j graph reached through `ea_rules_guidance`
- * (see src/rules/). Earlier revisions delegated this to a KB search tool in a *different*
- * MCP server, which meant the server could neither call it nor verify it existed, and the
- * methodology silently went unconsulted whenever that server was down. Owning the store
- * removes the indirection: the lookup is a tool this server answers itself.
- *
- * Emitted only when the "rules" toolset is enabled — without it the tool is not
- * registered, and instructing an agent to call a tool it cannot see is worse than saying
- * nothing.
- */
-const METHODOLOGY_INSTRUCTIONS = config.toolsets.has("rules")
-  ? `
-
-Methodology — consult it BEFORE you model:
-This server carries the modelling methodology as a navigable knowledge base. Before calling any tool
-that **creates or updates** EA model content (ea_create_*, ea_update_resource, ea_add_element*_to_diagram,
-ea_place_on_diagram_raw), call \`ea_rules_guidance\` with the task you are about to perform — e.g.
-"application architecture", "data model", "sequence diagram".
-
-It returns only what that step needs: the step's goal, the rules that govern it, the element and
-connector types it may use, and pointers to the adjacent steps. Walk it step by step rather than
-pulling the whole methodology in at once. Call it with no arguments first to see the workflow.
-
-Apply what it returns — naming conventions, stereotypes, which connector types this PCS can actually
-create, which diagram type fits — and cite the rule_code you applied so the user can verify it.
-
-If the knowledge base is unreachable, say so plainly, proceed using the conventions already present in
-the target model, and flag that the methodology could not be consulted. Do not stall the task.`
-  : "";
-
-const SERVER_INSTRUCTIONS = `You are connected to ea-mcp, an MCP server for Sparx Enterprise Architect
-via Pro Cloud Server (OSLC), with optional direct SQL access for what OSLC cannot express.
-
-Start by calling \`ea_status\` (connection, active model, enabled toolsets) and, when you intend to work
-with diagrams, \`ea_get_capabilities\` — diagram geometry requires the "db" toolset because OSLC exposes
-no coordinates. Read-only tools (ea_get_*, ea_list_*, ea_query_*, ea_search_*) are always safe to call
-first to understand the model before changing it.${METHODOLOGY_INSTRUCTIONS}`;
 
 const loggerOptions =
   config.transportMode === TransportMode.STDIO
@@ -99,17 +63,21 @@ function createServerInstance(): McpServer {
       version: config.version
     },
     {
-      instructions: SERVER_INSTRUCTIONS
+      // From the knowledge base (src/server-texts.ts). The methodology part only with the rules
+      // toolset: telling an agent to call a tool it cannot see is worse than saying nothing.
+      instructions: serverInstructions(config.toolsets.has("rules"))
     }
   );
 
   const { enabledTools } = registerEnabledTools(server, { client: sharedClient, config });
 
-  // Rules resources ride along with the "rules" toolset: same store, second surface.
-  // Tools are model-invoked; resources are client-attachable, which is what a methodology
-  // the agent is meant to follow actually needs.
+  // Rules resources and assistant prompts ride along with the "rules" toolset: same store,
+  // more surfaces. Tools are model-invoked; resources are client-attachable, which is what a
+  // methodology the agent is meant to follow actually needs; prompts are how a client (the
+  // bundled assistant, or any other) gets its working instructions from the same knowledge base.
   if (config.toolsets.has("rules")) {
     registerRulesResources(server);
+    registerAssistantPrompts(server);
   }
 
   if (!startupLogEmitted) {
@@ -184,6 +152,10 @@ async function startBunStreamableHttpServer(): Promise<void> {
         return new Response("Method not allowed. Use POST /mcp.", { status: 405 });
       }
 
+      if (!mcpRequestAuthorized(request.headers, config.mcpAuthToken)) {
+        return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+      }
+
       logger.info("MCP request received");
 
       let transport: WebStandardStreamableHTTPServerTransport;
@@ -214,15 +186,24 @@ async function startBunStreamableHttpServer(): Promise<void> {
   });
 
   logger.info(
-    { host: config.host, port: config.port },
+    { host: config.host, port: config.port, auth: config.mcpAuthToken ? "bearer" : "none" },
     "EA MCP Streamable HTTP server listening (Bun)"
   );
+  const openWarning = openEndpointWarning(config.host, config.mcpAuthToken);
+  if (openWarning) logger.warn(openWarning);
 }
 
 async function runServer(activeConfig: ServerConfig): Promise<void> {
+  // What PCS can create comes from the knowledge base (the seed files until it answers); the tool
+  // schemas are built from it, so it is read before the first request is served.
+  await keepPlatformCatalogCurrent(getRulesProvider(logger), logger);
+  await keepServerTextsCurrent(getRulesProvider(logger), logger);
   switch (activeConfig.transportMode) {
     case TransportMode.STDIO:
       await startStdioServer();
+      break;
+    case TransportMode.SSE:
+      throw new Error("SSE transport is not supported in Bun mode. Use STREAMABLE_HTTP=true.");
       break;
     case TransportMode.STREAMABLE_HTTP:
       await startBunStreamableHttpServer();

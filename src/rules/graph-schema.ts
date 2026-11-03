@@ -36,9 +36,20 @@
  *   (:Step)-[:LAYOUT_PROFILE]→(:LayoutProfile)   geometry this step's diagram gets
  *   (:Rule)-[:TUNES]→(:LayoutProfile)            the numeric rule for that geometry
  *   (:ElementType)-[:IN_LAYER]→(:Layer)
+ *   (:Step)-[:IN_LAYER]→(:Layer)                 what a step covers; shared across methodologies
+ *   (:Step)-[:PAIRS_WITH {rank}]→(:Step)          another methodology's step it is applied with
  *   (:Rule)-[:REQUIRES]→(:Rule)                 a rule you cannot apply without another
  *   (:ConnectorType)-[:FALLS_BACK_TO]→(:ConnectorType)
  *        the ArchiMate relation this PCS cannot create, and what to use instead
+ *
+ * The platform branch also carries the OSLC API snapshot (scripts/sync-oslc-api.mjs) — what
+ * the PCS declares about itself, replaced wholesale on every seed because nothing curated
+ * hangs off it:
+ *
+ *   (:Platform)-[:HAS_OSLC_API]→(:OslcApi {version, model})
+ *     ├─[:HAS_CAPABILITY]→ (:OslcCapability {kind, path})-[:USES_SHAPE]→(:OslcShape)
+ *     └─[:HAS_SHAPE]→      (:OslcShape {name})-[:HAS_PROPERTY]→(:OslcProperty)
+ *   (:OslcProperty)-[:VALUE_SHAPE]→(:OslcShape)   a nested value (stereotype → stereotypename)
  *
  * The retrieval contract that follows from it:
  *   - asking with no step  → the root, the workflows, and the step NAMES only
@@ -60,6 +71,11 @@ export const NODE = {
   layoutProfile: "LayoutProfile",
   platform: "Platform",
   layoutPack: "LayoutPack",
+  assistantPack: "AssistantPack",
+  oslcApi: "OslcApi",
+  oslcCapability: "OslcCapability",
+  oslcShape: "OslcShape",
+  oslcProperty: "OslcProperty",
 } as const;
 
 /** Relationship types. */
@@ -85,8 +101,15 @@ export const REL = {
   hasMethodology: "HAS_METHODOLOGY",
   hasPlatform: "HAS_PLATFORM",
   hasLayout: "HAS_LAYOUT",
+  hasAssistant: "HAS_ASSISTANT",
   layoutProfileOf: "LAYOUT_PROFILE",
   tunes: "TUNES",
+  hasOslcApi: "HAS_OSLC_API",
+  hasCapability: "HAS_CAPABILITY",
+  usesShape: "USES_SHAPE",
+  hasShape: "HAS_SHAPE",
+  hasProperty: "HAS_PROPERTY",
+  valueShape: "VALUE_SHAPE",
 } as const;
 
 // ── Seed-data shapes ─────────────────────────────────────────────────────────
@@ -114,6 +137,11 @@ export interface ConnectorTypeSeed {
   /** The exact string ea_create_connector accepts, when this one is creatable. */
   eaType?: string;
   /**
+   * "Profile::Name" when this is a profile's relationship (ArchiMate3::ArchiMate_Serving): pass
+   * it as ea_create_connector's stereotype and the server creates the profile type.
+   */
+  stereotype?: string;
+  /**
    * False when this PCS rejects it (HTTP 400). Verified against PCS 6.1 — see the
    * connector table in README. A false here with `fallsBackTo` set is the difference
    * between an agent that models correctly and one that collects 400s.
@@ -129,6 +157,8 @@ export interface DiagramTypeSeed {
   name: string;
   /** Diagram type string for ea_create_diagram. */
   eaType: string;
+  /** "Profile::Name" when this is a profile's diagram (ArchiMate3::Application): ea_create_diagram's stereotype. */
+  stereotype?: string;
   /** Methodology viewpoint this diagram realises, e.g. "EA.04.05 Application integration". */
   viewpoint?: string;
   notes?: string;
@@ -162,6 +192,19 @@ export interface StepSeed {
   layoutProfile?: string;
   /** Key of the step that follows. Omit on the last step. */
   next?: string;
+  /**
+   * Layers this step works on, by name (the methodology declares them). A layer node is shared
+   * by every methodology that names it, which is how a step of one methodology finds the steps
+   * of another that cover the same ground (TOGAF phase C and ArchiMate's application views).
+   */
+  layers?: string[];
+  /**
+   * Steps of other methodologies this one is applied with, by key, best first — for when the
+   * layer alone does not tell them apart: TOGAF's data and application phases share the
+   * application layer, but one pairs with ArchiMate's information structure view and the other
+   * with its application views. A key whose methodology is not seeded is skipped.
+   */
+  pairsWith?: string[];
 }
 
 export interface WorkflowSeed {
@@ -185,6 +228,12 @@ export interface MethodologySeed {
   description?: string;
   /** ArchiMate layers this methodology uses. */
   layers?: Array<{ name: string; question?: string }>;
+  /**
+   * Methodologies this one is applied together with by default (keys), e.g. an architecture
+   * method that draws its notation from ArchiMate. Guidance for a step then carries their steps
+   * on the same layers; the caller may name others instead.
+   */
+  alongside?: string[];
   /** Rules that bind everywhere, not only inside one step. */
   principles?: string[];
   /**
@@ -237,10 +286,23 @@ export interface LayoutPackSeed {
   layoutProfiles?: LayoutProfileSeed[];
 }
 
+/**
+ * How an AI assistant works with a model through ea-mcp — its system prompt and the task
+ * prompts a user starts from (rules of category "assistant_prompt", served as MCP prompts by
+ * rules/prompts.ts). Product knowledge like the layout pack: publishable, and separate from any
+ * methodology, which keeps deciding WHAT to model.
+ */
+export interface AssistantPackSeed {
+  key: string;
+  name: string;
+  description?: string;
+}
+
 /** What a seeding run wrote, per branch. */
 export interface SeedCounts {
   platform: string | null;
   layout: string | null;
+  assistant: string | null;
   methodologies: string[];
   elementTypes: number;
   connectorTypes: number;
@@ -250,6 +312,9 @@ export interface SeedCounts {
   rules: number;
   workflows: number;
   steps: number;
+  /** OSLC API snapshot (rules-seed/platform/oslc-api.json), when one was seeded. */
+  oslcShapes: number;
+  oslcProperties: number;
 }
 
 // ── Retrieval shapes ─────────────────────────────────────────────────────────
@@ -276,6 +341,14 @@ export interface MethodologyOverview {
 }
 
 /** Everything one step needs, and nothing from the steps around it. */
+/** A step of another methodology that covers the same layers as the step asked for. */
+export interface AlongsideStep {
+  methodology: string;
+  step: string;
+  name: string;
+  sharedLayers: string[];
+}
+
 export interface StepGuidance {
   found: boolean;
   step?: {
@@ -284,6 +357,7 @@ export interface StepGuidance {
     order: number;
     goal: string;
     workflow?: string;
+    methodology?: string;
   };
   rules: Array<{
     rule_code: string;

@@ -1,6 +1,5 @@
 {
   "_comment": "ArchiMate 3.1 (The Open Group, C197) as a public, publishable methodology. This is the STANDARD, not anyone's interpretation of it — an organisation's own conventions (which viewpoints it uses, naming) belong in its own methodology beside this one. Relationships are encoded the way the standard itself defines them: by aspect (active structure / behavior / passive structure) and by layer, not as the full derivation matrix of Appendix B. Where a relation between two element types is not covered, the rule says so and the agent falls back to Association.",
-
   "rules": [
     {
       "rule_code": "ARCHIMATE-CAT-001",
@@ -39,12 +38,10 @@
           { "name": "Constraint", "layer": "Motivation", "aspect": "motivation" },
           { "name": "Meaning", "layer": "Motivation", "aspect": "motivation" },
           { "name": "Value", "layer": "Motivation", "aspect": "motivation" },
-
           { "name": "Resource", "layer": "Strategy", "aspect": "passive structure" },
           { "name": "Capability", "layer": "Strategy", "aspect": "behavior" },
           { "name": "Value Stream", "layer": "Strategy", "aspect": "behavior" },
           { "name": "Course Of Action", "layer": "Strategy", "aspect": "behavior" },
-
           { "name": "Business Actor", "layer": "Business", "aspect": "active structure" },
           { "name": "Business Role", "layer": "Business", "aspect": "active structure" },
           { "name": "Business Collaboration", "layer": "Business", "aspect": "active structure" },
@@ -58,7 +55,6 @@
           { "name": "Contract", "layer": "Business", "aspect": "passive structure" },
           { "name": "Representation", "layer": "Business", "aspect": "passive structure" },
           { "name": "Product", "layer": "Business", "aspect": "composite" },
-
           { "name": "Application Component", "layer": "Application", "aspect": "active structure" },
           { "name": "Application Collaboration", "layer": "Application", "aspect": "active structure" },
           { "name": "Application Interface", "layer": "Application", "aspect": "active structure" },
@@ -68,7 +64,6 @@
           { "name": "Application Event", "layer": "Application", "aspect": "behavior" },
           { "name": "Application Service", "layer": "Application", "aspect": "behavior" },
           { "name": "Data Object", "layer": "Application", "aspect": "passive structure" },
-
           { "name": "Node", "layer": "Technology", "aspect": "active structure" },
           { "name": "Device", "layer": "Technology", "aspect": "active structure" },
           { "name": "System Software", "layer": "Technology", "aspect": "active structure" },
@@ -82,67 +77,41 @@
           { "name": "Technology Event", "layer": "Technology", "aspect": "behavior" },
           { "name": "Technology Service", "layer": "Technology", "aspect": "behavior" },
           { "name": "Artifact", "layer": "Technology", "aspect": "passive structure" },
-
           { "name": "Equipment", "layer": "Physical", "aspect": "active structure" },
           { "name": "Facility", "layer": "Physical", "aspect": "active structure" },
           { "name": "Distribution Network", "layer": "Physical", "aspect": "active structure" },
           { "name": "Material", "layer": "Physical", "aspect": "passive structure" },
-
           { "name": "Work Package", "layer": "Implementation & Migration", "aspect": "behavior" },
           { "name": "Deliverable", "layer": "Implementation & Migration", "aspect": "passive structure" },
           { "name": "Implementation Event", "layer": "Implementation & Migration", "aspect": "behavior" },
           { "name": "Plateau", "layer": "Implementation & Migration", "aspect": "composite" },
           { "name": "Gap", "layer": "Implementation & Migration", "aspect": "passive structure" },
-
           { "name": "Grouping", "layer": "Other", "aspect": "composite" },
           { "name": "Location", "layer": "Other", "aspect": "composite" }
         ]
       }
     },
-
     {
       "rule_code": "ARCHIMATE-EA-001",
       "rule_name": "Creating ArchiMate elements in EA through ea-mcp",
       "rule_category": "notation",
       "priority": "binding",
-      "rule_description": "Which EA type and stereotype an ArchiMate element is created with, and what that does and does not give you on this server.",
+      "rule_description": "How ArchiMate elements, relationships and views are created in EA through ea-mcp.",
       "rule_data": {
-        "statement": "Create every ArchiMate element with ea_create_element, setting BOTH elementType and stereotype at creation — the stereotype is read-only afterwards. Name the ArchiMate element type in the stereotype exactly as the pattern below builds it; the layout engine uses it to put the element in its layer's row.",
+        "statement": "Create every ArchiMate element, relationship and view through the ArchiMate3 profile: pass the profile's name as the stereotype — ea_create_element (stereotype 'ArchiMate3::ArchiMate_<Element>'), ea_create_connector ('ArchiMate3::ArchiMate_<Relationship>'), ea_create_diagram ('ArchiMate3::<View>'). The server sends the profile type PCS declares, on the base type PCS declares for it; elementType, connectorType and diagramType need not be given.",
         "stereotypePattern": "ArchiMate3::ArchiMate_<ElementNameWithoutSpaces>",
         "stereotypeExamples": {
           "Application Component": "ArchiMate3::ArchiMate_ApplicationComponent",
           "Business Process": "ArchiMate3::ArchiMate_BusinessProcess",
-          "Course Of Action": "ArchiMate3::ArchiMate_CourseOfAction"
+          "Serving": "ArchiMate3::ArchiMate_Serving",
+          "Application view": "ArchiMate3::Application"
         },
-        "eaTypeDefault": "Class",
-        "eaTypeExceptions": {
-          "Business Actor": "Actor",
-          "Business Interface": "Interface",
-          "Application Interface": "Interface",
-          "Technology Interface": "Interface",
-          "Application Component": "Component",
-          "Node": "Node",
-          "Device": "Device",
-          "System Software": "ExecutionEnvironment",
-          "Equipment": "Node",
-          "Facility": "Node",
-          "Artifact": "Artifact",
-          "Requirement": "Requirement",
-          "Constraint": "Constraint",
-          "Business Event": "Event",
-          "Application Event": "Event",
-          "Technology Event": "Event",
-          "Implementation Event": "Event",
-          "Grouping": "Boundary"
-        },
-        "why": "EA has no native ArchiMate element types over OSLC — the 78 types the PCS accepts are UML. An ArchiMate element is therefore a UML element of the closest base type carrying the ArchiMate stereotype. The base types above are chosen so the layout engine behaves right: Grouping becomes a frame, Component/Node/System Software can hold what they are composed of.",
-        "limitation": "Over OSLC alone the stereotype is stored as TEXT: EA does not bind it to the ArchiMate MDG profile, so the element renders as its UML base type with a «stereotype» label. With the db toolset, bind it after creation with ea_db_set_element_properties (stereotype 'ArchiMate3::ArchiMate_<Name>') — that writes the t_xref profile binding and EA then draws the ArchiMate shape. The layout finds the layer either way.",
-        "diagrams": "Create every ArchiMate view as diagramType 'Logical'. The MDG binding of a diagram lives in t_diagram.StyleEx, which OSLC does not expose; 'ArchiMate' is not a valid diagram type and would be silently remapped.",
-        "connectors": "ArchiMate relationships use the EA fallback listed in ARCHIMATE-REL-001, with the ArchiMate relationship in the connector NAME in guillemets, e.g. «serving». Several ArchiMate relationship types are rejected by this PCS with HTTP 400 — see PCS-CONN-001.",
-        "layout": "After placing elements, run auto_layout_diagram. Profile 'archimate' lays the view out one row per layer, top to bottom in the order of ARCHIMATE-CAT-001, with fixed-size boxes. Check `rows` in the result: an element in row 'Other' did not carry a recognised stereotype."
+        "views": "PCS declares five ArchiMate3 view types: Business, Application, Technology, Motivation, Implementation. They differ in the toolbox EA offers; any ArchiMate element may appear on any of them. Each step names the one to use.",
+        "notInProfile": "The ArchiMate3 MDG on this PCS has no Grouping and no Value Stream element. Frame a grouping with a Boundary named for it; model a value stream as a Business Process named for it.",
+        "why": "Only the profile type gives the MDG's own element: sent as a plain type with the stereotype as text, PCS stores a local stereotype that merely reads 'ArchiMate3::ArchiMate_…' and EA draws a UML box. The stereotype is read-only after creation, so it is right at creation or never.",
+        "layout": "After placing elements, run auto_layout_diagram. Profile 'archimate' lays the view out one row per layer, top to bottom in the order of ARCHIMATE-CAT-001. Check `rows` in the result: an element in row 'Other' did not carry a recognised ArchiMate stereotype."
       }
     },
-
     {
       "rule_code": "ARCHIMATE-REL-001",
       "rule_name": "ArchiMate relationships — what each means, between which aspects, and its EA form",
@@ -152,24 +121,23 @@
       "rule_data": {
         "source": "ArchiMate 3.1 Specification, chapter 5 (Relationships) and 5.7 (Derivation)",
         "direction": "Create the connector FROM the element the relationship reads from: the performer to its behavior (Assignment), the service to what it serves (Serving), the behavior to the object it accesses (Access), the concrete element to what it realizes (Realization), the whole to its part (Composition, Aggregation).",
-        "naming": "Put the ArchiMate relationship in the connector name as «composition», «serving», «assignment», … — the EA connector type is often a fallback and would otherwise lose the meaning.",
+        "naming": "The relationship type is the connector's stereotype ('ArchiMate3::ArchiMate_Serving'); the name is free for what it carries, e.g. the data that flows.",
         "relationships": [
-          { "name": "Composition", "category": "structural", "meaning": "the whole consists of parts that cannot exist without it", "between": "an element and parts of the same type, or as the metamodel of that layer allows", "eaConnector": "Aggregation", "note": "Composition is rejected by this PCS (400). An Aggregation from a frame type (Grouping, Component, Node) also NESTS the part inside the whole in the layout — which is valid ArchiMate notation for composition." },
-          { "name": "Aggregation", "category": "structural", "meaning": "the whole groups parts that may exist independently", "between": "as Composition", "eaConnector": "Aggregation" },
-          { "name": "Assignment", "category": "structural", "meaning": "active structure performs behavior; an actor is assigned to a role", "from": ["active structure"], "to": ["behavior", "active structure (actor to role)"], "eaConnector": "Association" },
-          { "name": "Realization", "category": "structural", "meaning": "a more concrete element realizes a more abstract one", "from": ["behavior", "active structure", "passive structure"], "to": ["behavior (a service realized by behavior)", "passive structure (across layers)", "motivation (a requirement, goal or outcome realized by a core element)"], "eaConnector": "Realisation", "note": "British spelling. 'Realization' is rejected (400)." },
-          { "name": "Serving", "category": "dependency", "meaning": "a service or interface provides its functionality to another element", "from": ["behavior (service)", "active structure (interface)"], "to": ["behavior", "active structure"], "eaConnector": "Usage" },
-          { "name": "Access", "category": "dependency", "meaning": "behavior reads or writes a passive element", "from": ["behavior", "active structure"], "to": ["passive structure"], "eaConnector": "ObjectFlow", "note": "State read/write in the connector name when it matters, e.g. «access» write." },
-          { "name": "Influence", "category": "dependency", "meaning": "one motivation element affects another, positively or negatively", "from": ["motivation"], "to": ["motivation"], "eaConnector": "Dependency" },
-          { "name": "Association", "category": "dependency", "meaning": "an unspecified relation — the one relationship allowed between any two elements", "eaConnector": "Association" },
-          { "name": "Triggering", "category": "dynamic", "meaning": "a temporal or causal order: behavior or an event starts other behavior", "from": ["behavior"], "to": ["behavior"], "eaConnector": "ControlFlow" },
-          { "name": "Flow", "category": "dynamic", "meaning": "something is transferred from one behavior to another", "from": ["behavior"], "to": ["behavior"], "eaConnector": "InformationFlow" },
-          { "name": "Specialization", "category": "other", "meaning": "an element is a particular kind of another element", "between": "two elements of the SAME type only", "eaConnector": "Generalization" }
+          { "name": "Composition", "category": "structural", "meaning": "the whole consists of parts that cannot exist without it", "between": "an element and parts of the same type, or as the metamodel of that layer allows", "stereotype": "ArchiMate3::ArchiMate_Composition" },
+          { "name": "Aggregation", "category": "structural", "meaning": "the whole groups parts that may exist independently", "between": "as Composition", "stereotype": "ArchiMate3::ArchiMate_Aggregation" },
+          { "name": "Assignment", "category": "structural", "meaning": "active structure performs behavior; an actor is assigned to a role", "from": ["active structure"], "to": ["behavior", "active structure (actor to role)"], "stereotype": "ArchiMate3::ArchiMate_Assignment" },
+          { "name": "Realization", "category": "structural", "meaning": "a more concrete element realizes a more abstract one", "from": ["behavior", "active structure", "passive structure"], "to": ["behavior (a service realized by behavior)", "passive structure (across layers)", "motivation (a requirement, goal or outcome realized by a core element)"], "stereotype": "ArchiMate3::ArchiMate_Realization" },
+          { "name": "Serving", "category": "dependency", "meaning": "a service or interface provides its functionality to another element", "from": ["behavior (service)", "active structure (interface)"], "to": ["behavior", "active structure"], "stereotype": "ArchiMate3::ArchiMate_Serving" },
+          { "name": "Access", "category": "dependency", "meaning": "behavior reads or writes a passive element", "from": ["behavior", "active structure"], "to": ["passive structure"], "stereotype": "ArchiMate3::ArchiMate_Access" },
+          { "name": "Influence", "category": "dependency", "meaning": "one motivation element affects another, positively or negatively", "from": ["motivation"], "to": ["motivation"], "stereotype": "ArchiMate3::ArchiMate_Influence" },
+          { "name": "Association", "category": "dependency", "meaning": "an unspecified relation — the one relationship allowed between any two elements", "stereotype": "ArchiMate3::ArchiMate_Association" },
+          { "name": "Triggering", "category": "dynamic", "meaning": "a temporal or causal order: behavior or an event starts other behavior", "from": ["behavior"], "to": ["behavior"], "stereotype": "ArchiMate3::ArchiMate_Triggering" },
+          { "name": "Flow", "category": "dynamic", "meaning": "something is transferred from one behavior to another", "from": ["behavior"], "to": ["behavior"], "stereotype": "ArchiMate3::ArchiMate_Flow" },
+          { "name": "Specialization", "category": "other", "meaning": "an element is a particular kind of another element", "between": "two elements of the SAME type only", "stereotype": "ArchiMate3::ArchiMate_Specialization" }
         ],
-        "notCovered": "The derivation rules (5.7) and the full element-to-element table (Appendix B) are not encoded here. When the aspect rules above do not clearly allow a relationship between two element types, use Association and say in the connector name what was meant — do not invent a stronger relationship."
+        "notCovered": "The derivation rules (5.7) and the full element-to-element table (Appendix B) are not encoded here. When the aspect rules above do not clearly allow a relationship between two element types, use Association (ArchiMate3::ArchiMate_Association) and say in its name what was meant — do not invent a stronger relationship."
       }
     },
-
     {
       "rule_code": "ARCHIMATE-REL-002",
       "rule_name": "ArchiMate cross-layer dependencies",
@@ -197,7 +165,6 @@
         ]
       }
     },
-
     {
       "rule_code": "ARCHIMATE-VIEW-001",
       "rule_name": "One view answers one concern",
@@ -210,7 +177,6 @@
         "catalogue": "Every element exists once in the model (catalogue principle) and may appear in many views."
       }
     },
-
     {
       "rule_code": "ARCHIMATE-VP-LAYERED",
       "rule_name": "Layered viewpoint",
@@ -221,7 +187,22 @@
         "concern": "the architecture as a whole, layer by layer",
         "stakeholders": ["enterprise architect", "management"],
         "layers": ["Business", "Application", "Technology"],
-        "elements": ["Business Actor", "Business Role", "Business Process", "Business Service", "Business Object", "Application Component", "Application Service", "Application Interface", "Data Object", "Node", "System Software", "Technology Service", "Artifact", "Grouping"],
+        "elements": [
+          "Business Actor",
+          "Business Role",
+          "Business Process",
+          "Business Service",
+          "Business Object",
+          "Application Component",
+          "Application Service",
+          "Application Interface",
+          "Data Object",
+          "Node",
+          "System Software",
+          "Technology Service",
+          "Artifact",
+          "Grouping"
+        ],
         "relationships": ["Serving", "Realization", "Assignment", "Access", "Composition", "Aggregation"],
         "tip": "Keep one or two elements per concept per layer. The layered view is an overview — detail belongs in the layer-specific views."
       }
@@ -281,9 +262,32 @@
         "concern": "the application landscape and its integrations",
         "stakeholders": ["application architect", "integration architect"],
         "layers": ["Application"],
-        "elements": ["Application Component", "Application Collaboration", "Application Interface", "Application Service", "Application Function", "Data Object", "Grouping"],
+        "elements": [
+          "Application Component",
+          "Application Collaboration",
+          "Application Interface",
+          "Application Service",
+          "Application Function",
+          "Data Object",
+          "Grouping"
+        ],
         "relationships": ["Serving", "Flow", "Realization", "Assignment", "Access", "Composition", "Aggregation"],
         "tip": "Connect a consumer to the SERVICE it uses (Serving), not straight to the component that provides it — the service is the contract."
+      }
+    },
+    {
+      "rule_code": "ARCHIMATE-VP-INFO-STRUCTURE",
+      "rule_name": "Information structure viewpoint",
+      "rule_category": "viewpoint",
+      "priority": "recommended",
+      "rule_description": "The structure of the information the enterprise uses: business objects, the data objects that realise them and the artifacts that store them.",
+      "rule_data": {
+        "concern": "what information exists, how it is structured and where it is held",
+        "stakeholders": ["domain and information architect", "data architect"],
+        "layers": ["Business", "Application", "Technology"],
+        "elements": ["Business Object", "Contract", "Representation", "Data Object", "Artifact", "Meaning"],
+        "relationships": ["Composition", "Aggregation", "Specialization", "Realization", "Association"],
+        "tip": "Show the information as structure — which object is part or a kind of which — and realise each business object by the data object that holds it; name associations by what they mean."
       }
     },
     {
@@ -296,7 +300,16 @@
         "concern": "how the business depends on its applications",
         "stakeholders": ["business process owner", "application owner"],
         "layers": ["Business", "Application"],
-        "elements": ["Business Actor", "Business Role", "Business Process", "Business Object", "Application Component", "Application Service", "Application Interface", "Data Object"],
+        "elements": [
+          "Business Actor",
+          "Business Role",
+          "Business Process",
+          "Business Object",
+          "Application Component",
+          "Application Service",
+          "Application Interface",
+          "Data Object"
+        ],
         "relationships": ["Serving", "Realization", "Access", "Assignment"],
         "tip": "Application services serve business processes; data objects realize business objects. The rows put Business above Application — relationships run up."
       }
@@ -311,7 +324,17 @@
         "concern": "the technology dependencies of the applications",
         "stakeholders": ["infrastructure architect", "operations"],
         "layers": ["Application", "Technology"],
-        "elements": ["Application Component", "Application Process", "Data Object", "Node", "Device", "System Software", "Technology Service", "Technology Interface", "Artifact"],
+        "elements": [
+          "Application Component",
+          "Application Process",
+          "Data Object",
+          "Node",
+          "Device",
+          "System Software",
+          "Technology Service",
+          "Technology Interface",
+          "Artifact"
+        ],
         "relationships": ["Serving", "Realization", "Assignment", "Access"],
         "tip": "Technology services serve application components; artifacts realize them. Model the technology only where the specification constrains it."
       }

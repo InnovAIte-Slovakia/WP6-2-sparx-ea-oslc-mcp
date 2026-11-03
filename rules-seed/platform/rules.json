@@ -5,9 +5,9 @@
       "rule_name": "Connector types this PCS can actually create",
       "rule_category": "connectors",
       "priority": "binding",
-      "rule_description": "Verified against PCS 6.1 — several standard ArchiMate/UML relation names are rejected with HTTP 400. Use the creatable form and preserve the intended type in the connector name.",
+      "rule_description": "Verified against PCS 6.1: which plain connector types it creates and which it refuses with HTTP 400. A profile's relationships (ArchiMate, BPMN, …) are created as their profile types and need no fallback.",
       "rule_data": {
-        "statement": "Before creating a connector, check the type is creatable on this PCS. When the type you want is not, use its fallback and put the intended type in the connector NAME so it survives and can round-trip.",
+        "statement": "ea_create_connector takes only the connector types this PCS can create. A profile's relationship — 'ArchiMate3::ArchiMate_Serving', 'BPMN2.0::SequenceFlow' — is created as that profile type: give it as the stereotype and the server uses the base type PCS declares for it; no fallback and no type in the name. Only a plain UML relationship PCS refuses takes its fallback, with the intended type in the connector NAME so it survives and can round-trip.",
         "creatable": [
           "Aggregation",
           "Assembly",
@@ -39,28 +39,14 @@
           "Usage",
           "UseCase"
         ],
-        "rejectedWith400": [
-          "Abstraction",
-          "Composition",
-          "Include",
-          "Extend",
-          "Realization",
-          "Trace"
-        ],
+        "rejectedWith400": ["Abstraction", "Composition", "Include", "Extend", "Realization", "Trace"],
         "fallbacks": {
           "Composition": "Aggregation",
           "Realization": "Realisation",
           "Trace": "Dependency",
           "Include": "Dependency",
           "Extend": "Dependency",
-          "Abstraction": "Dependency",
-          "Serving (ArchiMate)": "Usage",
-          "Assignment (ArchiMate)": "Association",
-          "Triggering (ArchiMate)": "ControlFlow",
-          "Flow (ArchiMate)": "InformationFlow",
-          "Access (ArchiMate)": "ObjectFlow",
-          "Influence (ArchiMate)": "Dependency",
-          "Specialization (ArchiMate)": "Generalization"
+          "Abstraction": "Dependency"
         },
         "watchOut": "Realisation is the BRITISH spelling. 'Realization' is rejected. This is the single most common 400 on this server.",
         "verifiedAgainst": "PCS 6.1.165.3040 / 6.1.168.3080, reference model"
@@ -68,19 +54,17 @@
     },
     {
       "rule_code": "PCS-DIAG-001",
-      "rule_name": "One diagram object per element — the OSLC placement ceiling",
+      "rule_name": "An element on several diagrams — OSLC places it on one, the server on any",
       "rule_category": "connectors",
       "priority": "binding",
-      "rule_description": "cf/diagramobject/ refuses to place an element that already appears on ANY diagram. Verified live on PCS 6.1.168.",
+      "rule_description": "ea_add_elements_to_diagram puts an element on any number of diagrams. OSLC alone allows one: cf/diagramobject/ refuses an element that already appears on ANY diagram (verified on PCS 6.1.168).",
       "rule_data": {
-        "statement": "Over OSLC an element can be placed on exactly ONE diagram, ever. A second placement is rejected with HTTP 409 even when the target diagram is empty.",
+        "statement": "Reuse an element on every view that needs it: ea_add_elements_to_diagram places it on any number of diagrams. Over OSLC alone an element can sit on only ONE diagram — PCS answers 409 for a second, even an empty one — so with the db toolset the tool places it through the database itself. Never create a copy of an element to show it on a second diagram.",
         "pcsMessage": "Resource already exists on the Diagram. Enterprise Architect currently supports only one instance of a Resource on a Diagram",
         "why": "PCS checks for an existing diagram object globally, not against the target diagram — its own message says 'on the Diagram' but the behaviour is 'on any diagram'. EA desktop has no such limit.",
-        "consequence": "Blocks the catalogue principle — modelling an element once and referencing it from every view. An element shown in an application view AND a sequence view cannot be placed on the second one over OSLC. Any methodology that reuses elements across views hits this.",
         "how": [
-          "Before building a second diagram that reuses elements, check where they are already placed.",
-          "Do NOT create a duplicate element to work around it — that splits traceability.",
-          "Placement on a second diagram needs an INSERT into t_diagramobjects via the db toolset; ea_add_elements_to_diagram does this automatically when EA_DB_* is configured."
+          "Plan views around shared elements — model an element once and show it wherever it belongs.",
+          "Without the db toolset (ea_status lists the toolsets) a second placement fails: say so, do not duplicate the element."
         ],
         "alsoVerified": "cf/diagramobject/ SILENTLY DISCARDS create-time bounds — an element sent with left=1234, top=5678 lands at rect 0,0,0,0. Positions always need the db write-back.",
         "verifiedAgainst": "PCS 6.1.168.3080, reference model, 2026-09-22"

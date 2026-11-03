@@ -8,7 +8,7 @@ import { LayoutOptions } from "./dagre-layout.js";
 export class PlanarLayoutEngine {
   apply(
     elements: DiagramElement[],
-    _edges: DiagramEdge[],
+    edges: DiagramEdge[],
     options: LayoutOptions = {}
   ): Map<string, any> {
     const {

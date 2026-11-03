@@ -28,6 +28,12 @@
       "notes": "Pool → lane → nodes; lanes side by side at equal height."
     },
     {
+      "key": "actor_catalog",
+      "name": "Actor catalogue",
+      "engine": "elk-container",
+      "notes": "Actors and no use cases — the use-case overview's actor and frame geometry, wrapped as a block."
+    },
+    {
       "key": "archimate",
       "name": "ArchiMate layer rows",
       "engine": "rows",

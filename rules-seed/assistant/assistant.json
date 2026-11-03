@@ -1,0 +1,5 @@
+{
+  "key": "ea_mcp_assistant",
+  "name": "ea-mcp modelling assistant",
+  "description": "How an AI assistant works with a model through ea-mcp: its system prompt and the task prompts a user starts from. Served as MCP prompts. Product knowledge, publishable; what to model stays in the methodology branches."
+}

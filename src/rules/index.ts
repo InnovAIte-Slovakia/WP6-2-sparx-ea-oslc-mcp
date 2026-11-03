@@ -32,8 +32,9 @@ export const LAYOUT_CATEGORY = "layout";
 
 /** Category holding the single engine-policy document. */
 export const ENGINE_POLICY_CATEGORY = "layout_engine";
-/** rule_code of that document. */
-export const ENGINE_POLICY_RULE = "LAYOUT_ENGINE_POLICY";
+/** rule_code of that document — the seed file's copy of it is the policy without a store. */
+export { ENGINE_POLICY_RULE } from "../layout/engine-policy.js";
+import { ENGINE_POLICY_RULE } from "../layout/engine-policy.js";
 
 export interface RulesLogger {
   info: (obj: Record<string, unknown>, msg: string) => void;
@@ -54,11 +55,17 @@ export function getRulesProvider(logger?: RulesLogger): RulesProvider | null {
   resolved = true;
 
   const neo4jUri = process.env.EA_RULES_NEO4J_URI?.trim();
-  if (neo4jUri) {
+  const neo4jPassword = process.env.EA_RULES_NEO4J_PASSWORD?.trim();
+  if (neo4jUri && !neo4jPassword) {
+    // No fallback to Neo4j's factory password: a store that accepts it is one nobody secured.
+    logger?.warn({ backend: "neo4j", uri: neo4jUri },
+      "EA_RULES_NEO4J_URI is set without EA_RULES_NEO4J_PASSWORD — the Neo4j store is not used");
+  }
+  if (neo4jUri && neo4jPassword) {
     provider = new Neo4jRulesProvider({
       uri: neo4jUri,
       username: process.env.EA_RULES_NEO4J_USER?.trim() || "neo4j",
-      password: process.env.EA_RULES_NEO4J_PASSWORD?.trim() || "neo4j",
+      password: neo4jPassword,
       database: process.env.EA_RULES_NEO4J_DATABASE?.trim() || "neo4j",
       ttlMs:     Number(process.env.EA_RULES_TTL_MS) || 30_000,
       cachePath: process.env.EA_RULES_CACHE_PATH?.trim() || defaultNeo4jCachePath(),
@@ -145,6 +152,9 @@ export async function getLayoutRules(profile: string): Promise<LayoutRuleData> {
   // to the built-in defaults: a stored rule tuning them had no effect at all.
   const textSizing = override.textSizing ?? base.textSizing;
   if (textSizing) merged.textSizing = { ...(base.textSizing ?? {}), ...textSizing };
+
+  const frameTitle = override.frameTitle ?? base.frameTitle;
+  if (frameTitle) merged.frameTitle = { ...(base.frameTitle ?? {}), ...frameTitle };
 
   const blockAspectRatio = override.blockAspectRatio ?? base.blockAspectRatio;
   if (blockAspectRatio !== undefined) merged.blockAspectRatio = blockAspectRatio;
@@ -247,9 +257,9 @@ function tokenise(phrase: string): string[] {
  * that needs to know how much to trust the answer can see which it got, rather than
  * being handed a worse answer dressed up as the same one.
  */
-export async function getStepGuidance(phrase: string): Promise<StepGuidance> {
+export async function getStepGuidance(phrase: string, methodology?: string): Promise<StepGuidance> {
   const graph = getGraphStore();
-  if (graph) return graph.step(phrase);
+  if (graph) return graph.step(phrase, methodology);
 
   const store = getRulesProvider();
   if (!store) {

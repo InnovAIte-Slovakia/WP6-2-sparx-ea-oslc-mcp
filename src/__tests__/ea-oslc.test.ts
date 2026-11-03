@@ -40,14 +40,14 @@ describe("summarizeItemsFromResponse — feature collections", () => {
   it("lists a discussion and its reply, without the collections", () => {
     const items = summarize(`<rdf:RDF ${NS}><ss:discussions rdf:about="http://h/DemoModel/oslc/am/discussions/el_${EL}/"><rdfs:member>` +
       `<ss:discussion rdf:about="http://h/DemoModel/oslc/am/discussion/dr_{8846F575-F21C-4cd4-9087-C23AF623CFBB}/">` +
-      `<dcterms:description>Question</dcterms:description><dcterms:identifier>dr_{8846F575-F21C-4cd4-9087-C23AF623CFBB}</dcterms:identifier>` +
+      `<dcterms:description>Otázka</dcterms:description><dcterms:identifier>dr_{8846F575-F21C-4cd4-9087-C23AF623CFBB}</dcterms:identifier>` +
       `<dcterms:creator><foaf:Person><foaf:name>svc</foaf:name></foaf:Person></dcterms:creator><ss:status>Open</ss:status>` +
       `<ss:replies><rdf:Description rdf:about="http://h/DemoModel/oslc/am/replies/dr_{8846F575-F21C-4cd4-9087-C23AF623CFBB}/"><rdfs:member>` +
-      `<ss:reply rdf:about="http://h/DemoModel/oslc/am/reply/dr_{43156E09-2169-4fca-8B93-70E3D8B61AC3}/"><dcterms:description>Answer</dcterms:description>` +
+      `<ss:reply rdf:about="http://h/DemoModel/oslc/am/reply/dr_{43156E09-2169-4fca-8B93-70E3D8B61AC3}/"><dcterms:description>Odpoveď</dcterms:description>` +
       `<dcterms:identifier>dr_{43156E09-2169-4fca-8B93-70E3D8B61AC3}</dcterms:identifier>` +
       `<ss:discussionidentifier>dr_{8846F575-F21C-4cd4-9087-C23AF623CFBB}</ss:discussionidentifier></ss:reply>` +
       `</rdfs:member></rdf:Description></ss:replies></ss:discussion></rdfs:member></ss:discussions></rdf:RDF>`);
-    assert.deepEqual(items.map(i => i.description), ["Question", "Answer"]);
+    assert.deepEqual(items.map(i => i.description), ["Otázka", "Odpoveď"]);
     assert.equal(items[0]!.fields?.status, "Open");
     assert.equal(items[1]!.fields?.discussionidentifier, "dr_{8846F575-F21C-4cd4-9087-C23AF623CFBB}");
   });
@@ -55,7 +55,7 @@ describe("summarizeItemsFromResponse — feature collections", () => {
   it("gives plain elements no fields", () => {
     const items = summarize(`<rdf:RDF ${NS}><rdf:Description rdf:about="http://h/qc"><rdfs:member>` +
       `<oslc_am:Resource xmlns:oslc_am="http://open-services.net/ns/am#" rdf:about="http://h/DemoModel/oslc/am/resource/el_${EL}/">` +
-      `<dcterms:title>Request</dcterms:title><dcterms:identifier>el_${EL}</dcterms:identifier><ss:status>Proposed</ss:status>` +
+      `<dcterms:title>Žiadosť</dcterms:title><dcterms:identifier>el_${EL}</dcterms:identifier><ss:status>Proposed</ss:status>` +
       `</oslc_am:Resource></rdfs:member></rdf:Description></rdf:RDF>`);
     assert.equal(items.length, 1);
     assert.equal(items[0]!.fields, undefined);

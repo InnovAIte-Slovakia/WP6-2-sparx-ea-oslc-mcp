@@ -2,7 +2,10 @@
 # were incompatible with Bun and killed the server at startup, both fixed in code rather
 # than by changing runtime: the Mongo driver (bson) is now loaded only when a Mongo store
 # is configured, and ELK runs its worker as a real web worker under Bun.
-FROM oven/bun:1.3.13-debian AS build
+#
+# Fully qualified (docker.io/...): CI builds with buildah, which enforces short-name
+# resolution and refuses `oven/bun` because it is not in its alias list.
+FROM docker.io/oven/bun:1.3.13-debian AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -12,7 +15,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN bun run build
 
-FROM oven/bun:1.3.13-debian AS runtime
+FROM docker.io/oven/bun:1.3.13-debian AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
     STREAMABLE_HTTP=true

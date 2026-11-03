@@ -1,0 +1,92 @@
+{
+  "key": "c4_model",
+  "name": "C4 model — context, containers, components, code",
+  "version": "2024",
+  "source": "The C4 model for visualising software architecture, Simon Brown (c4model.com), licensed CC BY 4.0. Summarised in this project's own words.",
+  "classification": "public — safe to publish",
+  "standards": ["C4 model"],
+  "description": "The C4 model as a walkable methodology: one step per level of zoom — the system in its context, the containers it is made of, the components inside a container, and how containers are deployed. C4 is notation-independent and has no profile on this PCS, so its abstractions are created as UML elements carrying the C4 name as a plain stereotype (C4-EA-001). It is applied on its own, or alongside a method such as TOGAF or an organisation's own, whose application and technology steps pair with its levels.",
+  "layers": [
+    { "name": "Business", "question": "who uses the software system and what for" },
+    { "name": "Application", "question": "which software systems, containers and components exist and how they talk" },
+    { "name": "Technology", "question": "where the containers run" }
+  ],
+  "principles": ["C4-PRINCIPLES-001", "C4-EA-001"],
+  "workflows": [
+    {
+      "key": "c4_levels",
+      "name": "C4 levels of zoom",
+      "description": "Start with the context and zoom in only as far as the audience needs. Most teams need the first two levels; the third is for the team that owns the container; the code level is rarely drawn by hand.",
+      "steps": [
+        {
+          "key": "c4_system_context",
+          "name": "C4 system context diagram",
+          "order": 1,
+          "aliases": ["system context", "c4 context", "c4 level 1", "kontext systemu", "kontextovy diagram"],
+          "goal": "Show the software system in scope as one box, the people who use it and the other software systems it depends on or that depend on it — nothing inside it.",
+          "rules": ["C4-L1-CONTEXT"],
+          "elements": ["actor", "component"],
+          "connectors": ["dependency"],
+          "produces": "component_diagram",
+          "layers": ["Business", "Application"],
+          "pairsWith": ["togaf_phase_a_vision", "am_application_usage"],
+          "next": "c4_container"
+        },
+        {
+          "key": "c4_container",
+          "name": "C4 container diagram",
+          "order": 2,
+          "aliases": ["container diagram", "c4 container", "c4 level 2", "kontajnerovy diagram", "kontajnery"],
+          "goal": "Zoom into the system: the separately running or deployable parts — applications, services, databases, file stores — their technology, and how they communicate.",
+          "rules": ["C4-L2-CONTAINER"],
+          "elements": ["actor", "component", "data_store", "boundary"],
+          "connectors": ["dependency", "information_flow"],
+          "produces": "component_diagram",
+          "layers": ["Application", "Technology"],
+          "pairsWith": ["togaf_phase_c_application", "am_application_cooperation"],
+          "next": "c4_component"
+        },
+        {
+          "key": "c4_component",
+          "name": "C4 component diagram",
+          "order": 3,
+          "aliases": ["component diagram c4", "c4 component", "c4 level 3", "komponentovy diagram c4"],
+          "goal": "Zoom into one container: the components it is built from, their responsibilities and technology, and how they use one another and what is outside the container.",
+          "rules": ["C4-L3-COMPONENT"],
+          "elements": ["component", "interface", "boundary"],
+          "connectors": ["dependency", "realisation", "usage"],
+          "produces": "component_diagram",
+          "layers": ["Application"],
+          "pairsWith": ["togaf_phase_c_application", "am_application_cooperation"],
+          "next": "c4_deployment"
+        },
+        {
+          "key": "c4_deployment",
+          "name": "C4 deployment diagram",
+          "order": 4,
+          "aliases": ["c4 deployment", "deployment c4", "nasadenie c4", "c4 infrastruktura"],
+          "goal": "Show where instances of the containers run in one environment (production, test …): the deployment nodes, nested as they are, with the infrastructure between them.",
+          "rules": ["C4-DEPLOYMENT"],
+          "elements": ["node", "execution_environment", "device", "component", "data_store", "boundary"],
+          "connectors": ["deployment", "dependency", "association"],
+          "produces": "deployment_diagram",
+          "layers": ["Technology"],
+          "pairsWith": ["togaf_phase_d_technology", "am_technology_usage"],
+          "next": "c4_code"
+        },
+        {
+          "key": "c4_code",
+          "name": "C4 code diagram",
+          "order": 5,
+          "aliases": ["c4 code", "c4 level 4", "kod c4"],
+          "goal": "Optionally, zoom into one component down to the classes or tables that implement it — only where that detail helps, and preferably generated from the code.",
+          "rules": ["C4-L4-CODE"],
+          "elements": ["class", "interface"],
+          "connectors": ["association", "dependency", "realisation"],
+          "produces": "class_diagram",
+          "layers": ["Application"]
+        }
+      ]
+    }
+  ]
+}

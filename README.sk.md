@@ -23,6 +23,13 @@ MCP server pre Sparx Enterprise Architect cez Pro Cloud Server (PCS) OSLC API. U
 - [Kontext projektu](#kontext-projektu)
 - [Licencia](#licencia)
 
+Ďalšie dokumenty:
+[Znalostná báza](docs/KNOWLEDGE-BASE.sk.md) (metodiky ArchiMate, TOGAF a C4, nahratie do Neo4j, vlastná metodika) ·
+[Nasadenie](docs/DEPLOYMENT.md) (pracovná stanica, Docker Compose, Kubernetes, zabezpečenie; anglicky) ·
+[Testovacie scenáre](docs/TEST-SCENARIOS.md) (unit testy, živé scenáre, P1 a P2; anglicky) ·
+[Evaluácia](docs/EVALUATION.sk.md) ·
+[Asistent modelovania](assistant/README.md).
+
 ---
 
 ## Motivácia a prístup
@@ -257,6 +264,8 @@ cp .env.example .env
 | `STREAMABLE_HTTP` | `false` | `true` = HTTP transport |
 | `HOST` | `127.0.0.1` | Bind adresa pre HTTP transport |
 | `PORT` | `3003` | Port pre HTTP transport |
+| `EA_MCP_AUTH_TOKEN` | — | Bearer token, ktorý musí niesť každý `POST /mcp` (aspoň 16 znakov); bez neho server prijme každého. Viď [Nasadenie, zabezpečenie](docs/DEPLOYMENT.md#6-hardening-a-shared-installation). |
+| `EA_LOG_HTTP` | `false` | `true` = loguje každú požiadavku na PCS (metóda, URL s tokenom ako `***`, status) |
 
 ### Voliteľné premenné — priame DB spojenie (`db` toolset)
 

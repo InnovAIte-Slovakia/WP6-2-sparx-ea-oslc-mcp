@@ -39,6 +39,27 @@ export interface EaLoginResult {
   attempts: EaLoginAttempt[];
 }
 
+/** A bare OSLC resource identifier: el_ / pk_ / dg_ / mr_ + {GUID}. */
+export const RESOURCE_IDENTIFIER_RE = /^(?:el|pk|dg|mr)_\{[0-9A-Fa-f-]{36}\}$/;
+
+/**
+ * A request URL as it may be shown: PCS takes the OSLC token as the `useridentifier` query
+ * parameter, and that URL used to reach the HTTP log (EA_LOG_HTTP), error messages and every
+ * read tool's result — whoever read any of them could act as the token's user.
+ */
+export function redactUrlToken(text: string): string {
+  return text.replace(/(useridentifier=)[^&#\s"']*/gi, "$1***");
+}
+
+/** An absolute URL, or null for a path — so a refusal of the URL is not mistaken for a path. */
+function parseAbsoluteUrl(pathOrUrl: string): URL | null {
+  try {
+    return new URL(pathOrUrl);
+  } catch {
+    return null;
+  }
+}
+
 export class EaPcsClient {
   private readonly config: ServerConfig;
   private modelName: string | undefined;
@@ -148,25 +169,7 @@ export class EaPcsClient {
     const loginPaths = model
       ? [`/${model}/oslc/am/login/`, "/oslc/am/login/"]
       : ["/oslc/am/login/"];
-    const basicAuth = Buffer.from(`${effectiveUsername}:${effectivePassword}`).toString("base64");
     const pcsLoginBody = `uid=${effectiveUsername};pwd=${effectivePassword};`;
-    const formPairs: Array<Record<string, string>> = [
-      { useridentifier: effectiveUsername, password: effectivePassword },
-      { userid: effectiveUsername, password: effectivePassword },
-      { username: effectiveUsername, password: effectivePassword },
-      { user: effectiveUsername, password: effectivePassword },
-      { "User ID": effectiveUsername, password: effectivePassword },
-      { "User ID": effectiveUsername, Password: effectivePassword },
-      { "user id": effectiveUsername, password: effectivePassword },
-      { login: effectiveUsername, password: effectivePassword }
-    ];
-    const formBodies = formPairs.map(pair => {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(pair)) {
-        params.set(key, value);
-      }
-      return params.toString();
-    });
 
     const attempts: EaLoginAttempt[] = [];
     let selectedResponse: EaResponse | null = null;
@@ -175,6 +178,9 @@ export class EaPcsClient {
     let sessionCookie: string | undefined;
     let userFullName: string | undefined;
 
+    // PCS takes exactly this form (measured on 6.1: the first attempt answers 200 with the token).
+    // There used to be 38 variants — form fields, Basic auth, GET — and with a wrong password
+    // every one of them was another failed login against the account, enough to lock it out.
     const strategies: Array<{
       strategy: string;
       method: HttpMethod;
@@ -182,74 +188,18 @@ export class EaPcsClient {
       headers?: Record<string, string>;
       body?: string;
       contentType?: string;
-    }> = [];
-
-    for (const path of loginPaths) {
-      strategies.push({
-        strategy: `pcs_plaintext_uid_pwd_${path.startsWith("/oslc/") ? "root" : "model"}`,
-        method: "POST",
-        path,
-        headers: {
-          Accept: "application/rdf+xml",
-          "OSLC-Core-Version": "2.0",
-          "Cache-Control": "no-cache"
-        },
-        body: pcsLoginBody,
-        contentType: "text/plain"
-      });
-
-      strategies.push({
-        strategy: `pcs_plaintext_uid_pwd_basic_${path.startsWith("/oslc/") ? "root" : "model"}`,
-        method: "POST",
-        path,
-        headers: {
-          Authorization: `Basic ${basicAuth}`,
-          Accept: "application/rdf+xml",
-          "OSLC-Core-Version": "2.0",
-          "Cache-Control": "no-cache"
-        },
-        body: pcsLoginBody,
-        contentType: "text/plain"
-      });
-
-      for (const [index, body] of formBodies.entries()) {
-        strategies.push({
-          strategy: `form_post_variant_${index + 1}_${path.startsWith("/oslc/") ? "root" : "model"}`,
-          method: "POST",
-          path,
-          body,
-          contentType: "application/x-www-form-urlencoded"
-        });
-      }
-
-      for (const [index, body] of formBodies.entries()) {
-        strategies.push({
-          strategy: `form_post_basic_variant_${index + 1}_${path.startsWith("/oslc/") ? "root" : "model"}`,
-          method: "POST",
-          path,
-          headers: {
-            Authorization: `Basic ${basicAuth}`,
-            Accept: "application/rdf+xml",
-            "OSLC-Core-Version": "2.0",
-            "Cache-Control": "no-cache"
-          },
-          body,
-          contentType: "application/x-www-form-urlencoded"
-        });
-      }
-
-      strategies.push({
-        strategy: `basic_get_${path.startsWith("/oslc/") ? "root" : "model"}`,
-        method: "GET",
-        path,
-        headers: {
-          Authorization: `Basic ${basicAuth}`,
-          Accept: "application/rdf+xml",
-          "OSLC-Core-Version": "2.0",
-          "Cache-Control": "no-cache"
-        }
-      });
-    }
+    }> = loginPaths.map(path => ({
+      strategy: `pcs_plaintext_uid_pwd_${path.startsWith("/oslc/") ? "root" : "model"}`,
+      method: "POST",
+      path,
+      headers: {
+        Accept: "application/rdf+xml",
+        "OSLC-Core-Version": "2.0",
+        "Cache-Control": "no-cache"
+      },
+      body: pcsLoginBody,
+      contentType: "text/plain"
+    }));
 
     for (const strategy of strategies) {
       const response = await this.request({
@@ -296,6 +246,8 @@ export class EaPcsClient {
       }
 
       selectedResponse = response;
+      // The credentials were refused: the next path would only count another failed login.
+      if ([401, 403, 422].includes(response.status)) break;
     }
 
     if (scoped) {
@@ -400,13 +352,17 @@ export class EaPcsClient {
       headers["Content-Type"] = input.contentType;
     }
 
+    // What leaves this method — logs, error messages, the result a tool shows the model — never
+    // carries the token; only the request itself does.
+    const shownUrl = redactUrlToken(url);
+
     if (this.httpDebugEnabled) {
       console.info(
         JSON.stringify({
           component: "ea-client",
           phase: "request-start",
           method: input.method,
-          url,
+          url: shownUrl,
           timeoutMs: this.config.requestTimeoutMs
         })
       );
@@ -423,14 +379,14 @@ export class EaPcsClient {
       });
     } catch (error) {
       const elapsedMs = Date.now() - startedAt;
-      const message = error instanceof Error ? error.message : String(error);
+      const message = redactUrlToken(error instanceof Error ? error.message : String(error));
       if (this.httpDebugEnabled) {
         console.error(
           JSON.stringify({
             component: "ea-client",
             phase: "request-error",
             method: input.method,
-            url,
+            url: shownUrl,
             timeoutMs: this.config.requestTimeoutMs,
             elapsedMs,
             message
@@ -440,11 +396,11 @@ export class EaPcsClient {
 
       if (message.toLowerCase().includes("timed out")) {
         throw new Error(
-          `EA PCS request timed out after ${this.config.requestTimeoutMs} ms for ${input.method} ${url}`
+          `EA PCS request timed out after ${this.config.requestTimeoutMs} ms for ${input.method} ${shownUrl}`
         );
       }
 
-      throw new Error(`EA PCS request failed for ${input.method} ${url}: ${message}`);
+      throw new Error(`EA PCS request failed for ${input.method} ${shownUrl}: ${message}`);
     }
 
     const responseHeaders: Record<string, string> = {};
@@ -461,7 +417,7 @@ export class EaPcsClient {
           component: "ea-client",
           phase: "request-end",
           method: input.method,
-          url,
+          url: shownUrl,
           status: response.status,
           elapsedMs: Date.now() - startedAt
         })
@@ -469,7 +425,7 @@ export class EaPcsClient {
     }
 
     return {
-      url,
+      url: shownUrl,
       status: response.status,
       statusText: response.statusText,
       headers: responseHeaders,
@@ -528,13 +484,13 @@ export class EaPcsClient {
     token: string,
     extraQuery?: Record<string, string>
   ): string {
+    const absolute = parseAbsoluteUrl(pathOrUrl);
     let baseStr: string;
-    try {
-      const u = this.rewriteOsclOriginIfNeeded(new URL(pathOrUrl));
+    if (absolute) {
+      const u = this.rewriteOsclOriginIfNeeded(absolute);
       baseStr = `${u.origin}${u.pathname}`;
-    } catch {
-      const normalized = this.normalizeRelativePath(pathOrUrl);
-      baseStr = `${this.config.baseUrl}${normalized}`;
+    } else {
+      baseStr = `${this.config.baseUrl}${this.normalizeRelativePath(pathOrUrl)}`;
     }
 
     // URL-encode the token braces: { → %7B, } → %7D
@@ -551,14 +507,10 @@ export class EaPcsClient {
   }
 
   private buildUrl(pathOrUrl: string, query?: Record<string, string>): string {
-    const url = (() => {
-      try {
-        const absoluteUrl = new URL(pathOrUrl);
-        return this.rewriteOsclOriginIfNeeded(absoluteUrl);
-      } catch {
-        return new URL(this.normalizeRelativePath(pathOrUrl), `${this.config.baseUrl}/`);
-      }
-    })();
+    const absolute = parseAbsoluteUrl(pathOrUrl);
+    const url = absolute
+      ? this.rewriteOsclOriginIfNeeded(absolute)
+      : new URL(this.normalizeRelativePath(pathOrUrl), `${this.config.baseUrl}/`);
 
     if (query) {
       for (const [key, value] of Object.entries(query)) {
@@ -571,11 +523,14 @@ export class EaPcsClient {
 
   private rewriteOsclOriginIfNeeded(url: URL): URL {
     const baseUrl = new URL(`${this.config.baseUrl}/`);
-    if (url.origin === baseUrl.origin || !this.shouldRewriteToBaseOrigin(url)) {
-      return url;
-    }
-
-    return new URL(`${url.pathname}${url.search}${url.hash}`, baseUrl);
+    if (url.origin === baseUrl.origin) return url;
+    if (this.shouldRewriteToBaseOrigin(url)) return new URL(`${url.pathname}${url.search}${url.hash}`, baseUrl);
+    // Any other host would get the request, and the token with it: an absolute URL from a tool
+    // argument is the model's choice, and a prompt injection can choose it.
+    throw new Error(
+      `Refusing ${url.origin}: only URLs on the PCS (${baseUrl.origin}) are requested. ` +
+      "Pass a path or a resource identifier instead."
+    );
   }
 
   private shouldRewriteToBaseOrigin(url: URL): boolean {
@@ -598,6 +553,11 @@ export class EaPcsClient {
   }
 
   private normalizeRelativePath(path: string): string {
+    // A bare OSLC identifier (el_/pk_/dg_/mr_{GUID}) stands for its resource in the active
+    // model, so callers never have to build /{model}/oslc/am/resource/… themselves.
+    if (RESOURCE_IDENTIFIER_RE.test(path.trim())) {
+      return this.getDefaultResourcePathByIdentifier(path.trim());
+    }
     if (path.startsWith("/")) {
       return path;
     }

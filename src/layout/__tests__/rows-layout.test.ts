@@ -39,7 +39,7 @@ const boxes = (r: ReturnType<typeof layoutRows>, frames: Set<string> = new Set()
   }));
 
 describe("layoutRows — rows follow the layers", () => {
-  // Regression: the ArchiMate view in DIAGRAM_MATRIX_TEST had four elements of ONE layer
+  // Regression: the ArchiMate view in the test model had four elements of ONE layer
   // on four different heights (50, 270, 476, 476), because no engine implemented rows.
   it("puts every element of one layer on the same row", () => {
     const r = layoutRows(
@@ -251,10 +251,82 @@ describe("layoutRows — a large layer wraps", () => {
     assert.equal(scoreLayout([...r.positions].map(([id, p]) => ({ id, left: p.x, top: p.y, right: p.x + p.width, bottom: p.y + p.height })), []).overlappingPairs, 0);
   });
 
+  it("balances the lines: six at five per line are three and three", () => {
+    const comps = Array.from({ length: 6 }, (_, i) => el(`c${i}`, "ArchiMate3::ApplicationComponent"));
+    const r = layoutRows(comps, [], { rules: { ...rules, rows: { ...rules.rows, maxPerRow: 5 } }, catalogue });
+    const perLine = new Map<number, number>();
+    for (const c of comps) perLine.set(r.positions.get(c.id)!.y, (perLine.get(r.positions.get(c.id)!.y) ?? 0) + 1);
+    assert.deepEqual([...perLine.values()], [3, 3]);
+  });
+
+  it("puts what relates upward on the upper line, what relates downward on the lower one, lineGap apart", () => {
+    // c0 and c1 (alphabetically first) relate to a node below, c2 and c3 to an actor above.
+    const comps = Array.from({ length: 4 }, (_, i) => el(`c${i}`, "ArchiMate3::ApplicationComponent"));
+    const r = layoutRows([...comps, el("actor", "ArchiMate3::BusinessActor"), el("node", "ArchiMate3::Node")],
+      [{ from: "c0", to: "node" }, { from: "c1", to: "node" }, { from: "c2", to: "actor" }, { from: "c3", to: "actor" }],
+      { rules: { ...rules, rows: { ...rules.rows, maxPerRow: 2, lineGap: 40 } }, catalogue });
+    const y = (id: string) => r.positions.get(id)!.y;
+    assert.equal(y("c2"), y("c3"));
+    assert.equal(y("c0"), y("c1"));
+    assert.equal(y("c0") - (y("c2") + 70), 40);
+  });
+
+  it("centres a narrower row under the widest one", () => {
+    const comps = Array.from({ length: 5 }, (_, i) => el(`c${i}`, "ArchiMate3::ApplicationComponent"));
+    const r = layoutRows([...comps, el("actor", "ArchiMate3::BusinessActor")], [], { rules, catalogue });
+    const xs = comps.map(c => r.positions.get(c.id)!.x);
+    const middle = (Math.min(...xs) + Math.max(...xs) + 200) / 2;
+    const actor = r.positions.get("actor")!;
+    assert.equal(actor.x + actor.width / 2, middle);
+  });
+
   it("does not wrap without maxPerRow", () => {
     const comps = Array.from({ length: 7 }, (_, i) => el(`c${i}`, "ArchiMate3::ApplicationComponent"));
     const r = layoutRows(comps, [], { rules, catalogue });
     assert.equal(new Set(comps.map(c => r.positions.get(c.id)!.y)).size, 1);
+  });
+});
+
+describe("layoutRows — a layer split by aspect", () => {
+  const withAspects: LayerCatalogue = {
+    ...catalogue,
+    elements: catalogue.elements.map(e => ({
+      ...e,
+      aspect: /Service|Process/.test(e.name) ? "behavior" : /Data/.test(e.name) ? "passive structure" : "active structure",
+    })),
+  };
+  const split = { ...rules, rows: { ...rules.rows, aspectOrder: ["behavior", "active structure", "passive structure"], aspectGap: 40 } };
+  const app = [el("svc", "ArchiMate3::ApplicationService"), el("comp", "ArchiMate3::ApplicationComponent"),
+    el("data", "ArchiMate3::DataObject")];
+
+  it("gives each aspect of a layer its own row, in the declared order, closer than two layers", () => {
+    const r = layoutRows([...app, el("node", "ArchiMate3::Node")], [], { rules: split, catalogue: withAspects });
+    const y = (id: string) => r.positions.get(id)!.y;
+    assert.ok(y("svc") < y("comp") && y("comp") < y("data") && y("data") < y("node"));
+    assert.equal(y("comp") - (y("svc") + 70), 40, "aspect rows of one layer: aspectGap");
+    assert.equal(y("node") - (y("data") + 70), 60, "the next layer: rowGap");
+    assert.deepEqual(r.rows, [
+      { layer: "Application", aspect: "behavior", elements: 1 },
+      { layer: "Application", aspect: "active structure", elements: 1 },
+      { layer: "Application", aspect: "passive structure", elements: 1 },
+      { layer: "Technology", aspect: "active structure", elements: 1 },
+    ]);
+  });
+
+  it("keeps one row per layer without an aspect order, or with a catalogue that gives no aspects", () => {
+    assert.equal(new Set([...layoutRows(app, [], { rules, catalogue: withAspects }).positions.values()].map(p => p.y)).size, 1);
+    assert.equal(new Set([...layoutRows(app, [], { rules: split, catalogue }).positions.values()].map(p => p.y)).size, 1);
+  });
+
+  it("orders an aspect row toward what it connects to in the aspect row above", () => {
+    const svcs = [el("s1", "ArchiMate3::ApplicationService"), el("s2", "ArchiMate3::ApplicationService")];
+    // c_a realises s2 and c_b realises s1: below their services, c_b comes first.
+    const comps = [el("c_a", "ArchiMate3::ApplicationComponent"), el("c_b", "ArchiMate3::ApplicationComponent")];
+    const r = layoutRows([...svcs, ...comps], [{ from: "c_a", to: "s2" }, { from: "c_b", to: "s1" }],
+      { rules: split, catalogue: withAspects });
+    const x = (id: string) => r.positions.get(id)!.x;
+    assert.ok(x("s1") < x("s2"));
+    assert.ok(x("c_b") < x("c_a"));
   });
 });
 

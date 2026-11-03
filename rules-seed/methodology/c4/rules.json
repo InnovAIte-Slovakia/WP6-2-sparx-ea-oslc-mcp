@@ -1,0 +1,167 @@
+{
+  "_comment": "The C4 model (Simon Brown, c4model.com, CC BY 4.0) as a public, publishable methodology, summarised in this project's own words. C4 defines abstractions and levels of zoom, not a notation; how the abstractions are created in EA through this server is C4-EA-001.",
+  "rules": [
+    {
+      "rule_code": "C4-PRINCIPLES-001",
+      "rule_name": "C4: abstractions first, one level of zoom per diagram",
+      "rule_category": "method",
+      "priority": "binding",
+      "rule_description": "What every C4 diagram has in common, whatever its level.",
+      "rule_data": {
+        "abstractions": {
+          "person": "a human user of the software system — a role or persona",
+          "software system": "the highest level: something that delivers value to its users, owned by one team",
+          "container": "a separately running or deployable part of a system — an application, a service, a database, a file store",
+          "component": "a grouping of related functionality behind an interface, inside one container",
+          "code": "the classes, functions or tables that implement a component"
+        },
+        "oneLevel": "Each diagram stays at one level of zoom. Do not draw components on a container diagram or containers of other systems.",
+        "everyElement": "Give each element its name, its kind (person, software system, container, component), its technology where it has one, and a one-line description of what it does.",
+        "everyRelationship": "Label each relationship with what it is for and, between containers, the technology — 'Reads bookings from [JDBC]'. An unlabelled line says nothing.",
+        "direction": "Draw relationships one way, from the element that initiates the interaction.",
+        "external": "Show what is outside the scope (other systems, other teams' containers) as external, so the boundary of the system is clear.",
+        "legend": "Each diagram needs a key: what the shapes, colours and line styles mean."
+      }
+    },
+    {
+      "rule_code": "C4-EA-001",
+      "rule_name": "Creating C4 abstractions in EA through ea-mcp",
+      "rule_category": "notation",
+      "priority": "binding",
+      "rule_description": "Which EA type and stereotype each C4 abstraction is created with.",
+      "rule_data": {
+        "statement": "This PCS declares no C4 profile, so each C4 abstraction is a UML element carrying the C4 name as a plain stereotype, set at creation (it is read-only afterwards).",
+        "mapping": {
+          "Person": {
+            "elementType": "Actor",
+            "stereotype": "Person"
+          },
+          "Software System": {
+            "elementType": "Component",
+            "stereotype": "Software System"
+          },
+          "External Software System": {
+            "elementType": "Component",
+            "stereotype": "External Software System"
+          },
+          "Container": {
+            "elementType": "Component",
+            "stereotype": "Container"
+          },
+          "Container (database, file store)": {
+            "elementType": "DataStore",
+            "stereotype": "Container"
+          },
+          "Component": {
+            "elementType": "Component",
+            "stereotype": "Component"
+          },
+          "System boundary": {
+            "elementType": "Boundary",
+            "stereotype": "Software System"
+          },
+          "Container boundary": {
+            "elementType": "Boundary",
+            "stereotype": "Container"
+          },
+          "Deployment node": {
+            "elementType": "Node",
+            "stereotype": "Deployment Node"
+          }
+        },
+        "technology": "Put a container's or component's technology in its alias ('Java, Spring Boot'), the description in its notes.",
+        "relationships": "A relationship is a Dependency from the initiating element, named '<what it is for> [<technology>]'. Between deployment nodes and what runs on them, use Deployment.",
+        "layout": "Lay a C4 diagram out with auto_layout_diagram diagramType 'component' (and the boundary's membership on levels 2 and 3). It is not an ArchiMate view: 'archimate' sorts elements into ArchiMate layers, which C4 elements do not have.",
+        "profileLater": "If a C4 MDG is installed in the model, the platform catalogue lists its profile types after the next sync; use those stereotypes ('<Profile>::<Name>') instead, and the server creates the profile's own elements.",
+        "boundary": "A boundary is a Boundary element named after the system (or container) it stands for, placed on the diagram with what it holds. Nothing in the model says what sits inside it, so say it when laying the diagram out: auto_layout_diagram with membership {<boundary el_{GUID}>: [<el_{GUID} of each element inside>]}. The layout then draws the boundary around them; a later layout keeps them inside without the argument."
+      }
+    },
+    {
+      "rule_code": "C4-L1-CONTEXT",
+      "rule_name": "Level 1 — system context",
+      "rule_category": "viewpoint",
+      "priority": "recommended",
+      "rule_description": "The system in scope, its users and its neighbouring systems.",
+      "rule_data": {
+        "audience": "everyone, technical or not",
+        "shows": [
+          "the software system in scope, as one box",
+          "the people who use it",
+          "the software systems it depends on or that depend on it"
+        ],
+        "leaveOut": "technology, protocols and anything inside the system",
+        "systemInScope": "The system in scope is ONE Component with the stereotype 'Software System' (C4-EA-001), not a Boundary: the boundary belongs to levels 2 and 3, where it holds the system's containers or a container's components. Its neighbours are Components with 'External Software System', its users Actors with 'Person', every relationship a Dependency.",
+        "doneWhen": "A non-technical reader can say who uses the system and which other systems it talks to."
+      }
+    },
+    {
+      "rule_code": "C4-L2-CONTAINER",
+      "rule_name": "Level 2 — containers",
+      "rule_category": "viewpoint",
+      "priority": "recommended",
+      "rule_description": "The deployable parts of the system and how they communicate.",
+      "rule_data": {
+        "audience": "technical people inside and outside the team — architects, developers, operations",
+        "shows": [
+          "the containers inside the system boundary, each with its technology",
+          "how they communicate, with protocol",
+          "the people and external systems from level 1 they interact with"
+        ],
+        "leaveOut": "the components inside a container, deployment details (clustering, load balancers)",
+        "boundary": "The containers sit inside ONE system boundary named after the system; the people and external systems stay outside it. Create the boundary (C4-EA-001 'System boundary'), place it with the containers, and pass the containers to auto_layout_diagram as its membership. Without it the reader cannot tell the system's own parts from the systems it talks to.",
+        "doneWhen": "Every container has a responsibility and a technology, every interaction is labelled, and the containers are drawn inside the system boundary."
+      }
+    },
+    {
+      "rule_code": "C4-L3-COMPONENT",
+      "rule_name": "Level 3 — components",
+      "rule_category": "viewpoint",
+      "priority": "recommended",
+      "rule_description": "The components inside one container.",
+      "rule_data": {
+        "audience": "the architects and developers of that container",
+        "shows": [
+          "the components of ONE container, each with its responsibility and technology",
+          "how they use each other",
+          "the other containers, people and systems they use"
+        ],
+        "leaveOut": "classes; components of other containers",
+        "boundary": "The components sit inside ONE container boundary named after the container (C4-EA-001 'Container boundary'); what they use from outside stays outside. Pass the components to auto_layout_diagram as its membership.",
+        "doneWhen": "Each responsibility of the container sits in exactly one component, and the components are drawn inside the container boundary."
+      }
+    },
+    {
+      "rule_code": "C4-L4-CODE",
+      "rule_name": "Level 4 — code",
+      "rule_category": "viewpoint",
+      "priority": "optional",
+      "rule_description": "The code that implements one component — draw it only when it helps.",
+      "rule_data": {
+        "audience": "developers",
+        "shows": [
+          "the classes, interfaces or tables of ONE component and how they relate"
+        ],
+        "advice": "Prefer generating it from the code; a hand-drawn code diagram goes stale first.",
+        "doneWhen": "It explains something the code alone does not."
+      }
+    },
+    {
+      "rule_code": "C4-DEPLOYMENT",
+      "rule_name": "Deployment diagram",
+      "rule_category": "viewpoint",
+      "priority": "recommended",
+      "rule_description": "Where container instances run in one environment.",
+      "rule_data": {
+        "audience": "architects and operations",
+        "shows": [
+          "deployment nodes (servers, clusters, containers, cloud services), nested as they are",
+          "the container instances running on each",
+          "the infrastructure between them — load balancers, firewalls, DNS"
+        ],
+        "oneEnvironment": "One diagram per environment: production, staging, test.",
+        "doneWhen": "Every container of level 2 is placed on a node in this environment.",
+        "nesting": "Deployment nodes nest as they do in reality, and container instances sit inside the node they run on. Pass that nesting to auto_layout_diagram as membership ({<node>: [<what runs on it or inside it>]})."
+      }
+    }
+  ]
+}

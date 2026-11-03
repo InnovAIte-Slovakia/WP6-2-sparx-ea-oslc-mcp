@@ -1,0 +1,147 @@
+{
+  "key": "togaf_10",
+  "name": "TOGAF — the Architecture Development Method (ADM)",
+  "version": "10",
+  "source": "The TOGAF Standard, 10th Edition, The Open Group. Summarised in this project's own words; the standard itself is the reference.",
+  "classification": "public — safe to publish",
+  "standards": ["TOGAF 10", "ISO/IEC/IEEE 42010"],
+  "description": "TOGAF's Architecture Development Method as a walkable methodology: one step per ADM phase, each with its objectives, what it produces and which architecture domain (layer) it works on. TOGAF says what to decide and deliver, not how to draw it, so by default it is applied alongside ArchiMate: guidance for a phase carries the ArchiMate views on the same layers, and the ArchiMate profile types to create them with. Another notation can be named instead.",
+  "alongside": ["archimate_3_1"],
+  "layers": [
+    { "name": "Motivation", "question": "why — stakeholders, drivers, goals, principles, requirements" },
+    { "name": "Strategy", "question": "what the enterprise intends to be able to do — capabilities, value streams" },
+    { "name": "Business", "question": "who does what for whom — organisation, processes, services, information" },
+    { "name": "Application", "question": "which applications and data support the business" },
+    { "name": "Technology", "question": "what the applications run on" },
+    { "name": "Physical", "question": "the physical world the technology sits in" },
+    { "name": "Implementation & Migration", "question": "how and in what order the change is delivered" }
+  ],
+  "principles": ["TOGAF-ADM-001", "TOGAF-ADM-002", "TOGAF-ADM-003", "TOGAF-ADM-004"],
+  "workflows": [
+    {
+      "key": "togaf_adm",
+      "name": "TOGAF ADM cycle",
+      "description": "The ADM phases in their usual order. The cycle is iterative: phases are revisited, and Requirements Management runs alongside all of them.",
+      "steps": [
+        {
+          "key": "togaf_preliminary",
+          "name": "TOGAF Preliminary phase",
+          "order": 1,
+          "aliases": ["preliminary phase", "togaf preliminary", "architecture principles", "predbezna faza", "principy architektury"],
+          "goal": "Prepare the organisation for architecture work: agree the scope of the architecture capability, tailor the framework, and set the architecture principles every later decision is checked against.",
+          "rules": ["TOGAF-PH-PRELIMINARY"],
+          "layers": ["Motivation"],
+          "next": "togaf_phase_a_vision",
+          "pairsWith": ["am_motivation_view"]
+        },
+        {
+          "key": "togaf_phase_a_vision",
+          "name": "TOGAF Phase A — Architecture Vision",
+          "order": 2,
+          "aliases": ["architecture vision", "phase a", "togaf vision", "vizia architektury", "faza a"],
+          "goal": "Define the scope and the target in outline: who the stakeholders are and what concerns them, which business goals and drivers the work answers, and what value it should bring — agreed as the Statement of Architecture Work.",
+          "rules": ["TOGAF-PH-A"],
+          "layers": ["Motivation", "Strategy"],
+          "next": "togaf_phase_b_business",
+          "pairsWith": ["am_motivation_view", "am_capability_map", "c4_system_context"]
+        },
+        {
+          "key": "togaf_phase_b_business",
+          "name": "TOGAF Phase B — Business Architecture",
+          "order": 3,
+          "aliases": ["business architecture", "phase b", "togaf business", "biznis architektura", "podnikova architektura", "faza b"],
+          "goal": "Describe the business as it is and as it should be — organisation, capabilities, value streams, processes, services and information — and the gaps between the two.",
+          "rules": ["TOGAF-PH-B"],
+          "layers": ["Strategy", "Business"],
+          "next": "togaf_phase_c_data",
+          "pairsWith": ["am_business_process_view", "am_capability_map"]
+        },
+        {
+          "key": "togaf_phase_c_data",
+          "name": "TOGAF Phase C — Data Architecture",
+          "order": 4,
+          "aliases": ["data architecture", "phase c data", "togaf data", "datova architektura", "faza c data"],
+          "goal": "Describe the data the business needs, as it is and as it should be: the main data entities, which application and business function owns and uses each, and the gaps between baseline and target.",
+          "rules": ["TOGAF-PH-C-DATA"],
+          "layers": ["Application"],
+          "next": "togaf_phase_c_application",
+          "pairsWith": ["am_information_structure"]
+        },
+        {
+          "key": "togaf_phase_c_application",
+          "name": "TOGAF Phase C — Application Architecture",
+          "order": 5,
+          "aliases": ["application architecture", "phase c application", "togaf application", "aplikacna architektura", "faza c aplikacie"],
+          "goal": "Describe the applications that support the business, as they are and as they should be: what each one does, the services and interfaces it offers, how they exchange data, and the gaps between baseline and target.",
+          "rules": ["TOGAF-PH-C-APPLICATION"],
+          "layers": ["Application"],
+          "next": "togaf_phase_d_technology",
+          "pairsWith": ["am_application_cooperation", "am_application_usage", "c4_container", "c4_component"]
+        },
+        {
+          "key": "togaf_phase_d_technology",
+          "name": "TOGAF Phase D — Technology Architecture",
+          "order": 6,
+          "aliases": ["technology architecture", "phase d", "togaf technology", "technologicka architektura", "infrastruktura", "faza d"],
+          "goal": "Describe the platforms the applications run on — nodes, system software, networks, locations — as they are and as they should be, and the gaps between the two.",
+          "rules": ["TOGAF-PH-D"],
+          "layers": ["Technology", "Physical"],
+          "next": "togaf_phase_e_opportunities",
+          "pairsWith": ["am_technology_usage", "am_implementation_deployment", "c4_deployment"]
+        },
+        {
+          "key": "togaf_phase_e_opportunities",
+          "name": "TOGAF Phase E — Opportunities and Solutions",
+          "order": 7,
+          "aliases": ["opportunities and solutions", "phase e", "work packages", "prilezitosti a riesenia", "faza e"],
+          "goal": "Turn the gaps found in phases B to D into work packages, group them, and decide on the transition architectures the change will pass through.",
+          "rules": ["TOGAF-PH-E"],
+          "layers": ["Implementation & Migration"],
+          "next": "togaf_phase_f_migration",
+          "pairsWith": ["am_migration_view"]
+        },
+        {
+          "key": "togaf_phase_f_migration",
+          "name": "TOGAF Phase F — Migration Planning",
+          "order": 8,
+          "aliases": ["migration planning", "phase f", "roadmap", "migracny plan", "faza f"],
+          "goal": "Order the work packages into a roadmap with costs, benefits and dependencies, and agree the implementation and migration plan.",
+          "rules": ["TOGAF-PH-F"],
+          "layers": ["Implementation & Migration"],
+          "next": "togaf_phase_g_governance",
+          "pairsWith": ["am_migration_view"]
+        },
+        {
+          "key": "togaf_phase_g_governance",
+          "name": "TOGAF Phase G — Implementation Governance",
+          "order": 9,
+          "aliases": ["implementation governance", "phase g", "architecture contract", "riadenie implementacie", "faza g"],
+          "goal": "Make sure what is built conforms to the target architecture: architecture contracts with the delivery projects and compliance reviews along the way.",
+          "rules": ["TOGAF-PH-G"],
+          "layers": ["Implementation & Migration"],
+          "next": "togaf_phase_h_change"
+        },
+        {
+          "key": "togaf_phase_h_change",
+          "name": "TOGAF Phase H — Architecture Change Management",
+          "order": 10,
+          "aliases": ["architecture change management", "phase h", "change management", "riadenie zmien architektury", "faza h"],
+          "goal": "Keep the architecture fit for purpose once delivered: watch for changes in drivers and technology, and decide whether a change is handled in place or starts a new cycle.",
+          "rules": ["TOGAF-PH-H"],
+          "layers": ["Motivation"],
+          "next": "togaf_requirements_management"
+        },
+        {
+          "key": "togaf_requirements_management",
+          "name": "TOGAF Requirements Management",
+          "order": 11,
+          "aliases": ["requirements management", "togaf requirements", "riadenie poziadaviek"],
+          "goal": "Keep one managed set of architecture requirements that every phase reads from and adds to, each traced to where it came from and to what addresses it.",
+          "rules": ["TOGAF-PH-REQUIREMENTS"],
+          "layers": ["Motivation"],
+          "pairsWith": ["am_motivation_view"]
+        }
+      ]
+    }
+  ]
+}
