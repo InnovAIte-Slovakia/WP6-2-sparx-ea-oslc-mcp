@@ -15,6 +15,8 @@ správny a čitateľný model. Na to treba behy naživo, preto tento dokument za
 - [S3 — Kvalita layoutu](#s3--kvalita-layoutu)
 - [S4 — Metodická znalostná báza](#s4--metodická-znalostná-báza)
 - [S5 — Viac používateľov na jednom serveri](#s5--viac-používateľov-na-jednom-serveri)
+- [P1 — Od zadania k modelu cez asistenta](#p1--od-zadania-k-modelu-cez-asistenta)
+- [P2 — So znalostnou bázou metodiky a bez nej](#p2--so-znalostnou-bázou-metodiky-a-bez-nej)
 - [Jednotkové testy](#jednotkové-testy)
 - [Známe obmedzenia](#známe-obmedzenia)
 - [Plánované scenáre](#plánované-scenáre)
@@ -44,6 +46,7 @@ odvodené z kódu.
 | MDG technológie v modeli | ArchiMate 3, BPMN 2.0, SysML 1.4, GML a vstavané profily EA pre požiadavky a StrategyMap |
 | Beh servera | Bun v Debian obraze z `Dockerfile`, pri vývoji Node 22 |
 | Znalostná báza | Neo4j 5.26 (lokálne cez `docker compose`) |
+| Asistent (P1, P2) | `assistant/` s veľkým všeobecným LLM za bránou kompatibilnou s OpenAI (LiteLLM) |
 | Testovacie dáta | Samostatný testovací root v zdieľanom referenčnom modeli; jeden balík na scenár. Produkčný obsah sa nemenil. |
 
 ---
@@ -154,20 +157,100 @@ bolo **0**.
 | Token volajúceho, ktorý PCS odmietne, sa vráti ako 401, nenahradí sa servisným účtom | ✅ | unit |
 | To isté na nasadení v Kubernetes | čaká | — |
 
+## P1 — Od zadania k modelu cez asistenta
+
+**Cieľ.** Asistent z písomného zadania vytvorí model podľa zvolenej metodiky. Človek iba schvaľuje
+alebo zamieta zmeny, ktoré navrhne. Scenár, jeho kroky a pravidlo schvaľovania sú v
+[TEST-SCENARIOS.md](TEST-SCENARIOS.md#3-scenario-p1-from-a-specification-to-a-model-through-the-assistant);
+vstupom je [zadanie-rezervacie.md](zadanie-rezervacie.md), rezervačný systém zasadačiek.
+
+**Behy.** 27 behov od 21. 10. do 5. 11. 2026: ArchiMate 3.1 (10), TOGAF s princípmi ArchiMate (7)
+a model C4 (7) a tri bez metodiky v znalostnej báze (P2). Čo beh našiel, sa opravilo a ďalší beh
+to overil. Tabuľka ukazuje posledný beh každej metódy na súčasnom serveri a znalostnej báze.
+Počty sú prečítané späť z modelu po behu, nie prevzaté z toho, čo asistent hlásil.
+
+| Metóda | Koniec | Kolá, minúty | Karty uplatnené / zlyhané / zamietnuté | Prvky | Väzby | Diagramy (prvky, čiary) |
+|---|---|---|---|---|---|---|
+| ArchiMate 3.1 | DONE v oboch fázach | 8, 38,4 | 129 / 0 / 0 | 40 | 65 | 3: motivácia (20, 11), vrstvový (14, 14), kooperácia aplikácií (16, 30) |
+| TOGAF s princípmi ArchiMate | DONE v oboch fázach | 9, 13,2 | 68 / 1 / 0 | 27 | 34 | 1: aplikačná architektúra (26, 34) |
+| Model C4 | DONE v oboch fázach | 17, 14,9 | 39 / 0 / 15 | 9 | 10 | 2: kontext systému (5, 4), kontajnery (8, 6) |
+
+Zlyhaná karta TOGAF bol layout, ktorý dostal namiesto identifikátora diagramu názov modelu; tool
+to teraz odmietne skôr, než sa karta ukáže. 15 zamietnutých kariet C4 použilo identifikátory,
+ktoré asistent nečítal; pravidlo schvaľovania ich zamietlo a ďalšia odpoveď použila skutočné.
+
+**Čo behy našli a čo sa zmenilo.**
+
+| Nájdené v behu | Zmena | Kde |
+|---|---|---|
+| Prvky ArchiMate vytvorené ako UML boxy s textovým stereotypom | Typ profilu vytvorí skutočný prvok, väzbu alebo pohľad MDG | server |
+| `ea_create_connector` poslal smer, ktorý PCS odmieta | Schéma ponúka iba smery, ktoré PCS deklaruje | server |
+| Návrh s identifikátorom, ktorý si asistent vymyslel | Odmietne sa hneď, skôr než sa ukáže karta | asistent |
+| To isté vytvorenie navrhnuté v jednej odpovedi dvakrát | Jedna odpoveď navrhne každú zmenu raz | asistent |
+| 50 layoutov skúšaných v dvoch odpovediach | Jeden layout na diagram v odpovedi, posúdený cez `analyze_diagram` | znalostná báza |
+| Usmernenie si vypýtal raz, len na prehľad, a krok kontajnerov vynechal | Usmernenie si pýta znova pri každom kroku | znalostná báza |
+| Krok kontextu C4 ponúkal hranicu a asociácie | Ponúka iba osoby, systémy a závislosti | znalostná báza |
+| Diagram C4 rozložený ako riadky ArchiMate | Pravidlo ArchiMate potrebuje na diagrame aj prvky ArchiMate | znalostná báza |
+| Názov hranice prečnieval cez prvý kontajner | Rámec je taký široký, ako potrebuje jeho názov | znalostná báza, layout |
+| Stereotyp a názov sa nezmestili do boxu | Zachovaný box sa zväčší, kým sa zmestia | layout |
+| Viac čiar končilo na jednej strane boxu v jednom bode | Ich konce sa rozložia po strane | layout |
+| Asistent zväčšoval rozstupy, aby posunul popis | Prompt hovorí, že rozstup posúva boxy, nie popisy | znalostná báza |
+
+## P2 — So znalostnou bázou metodiky a bez nej
+
+**Cieľ.** Vyjadriť výskumnú otázku projektu číslom: modeluje asistent podľa metodiky vďaka tomu,
+že má znalostnú bázu metodiky, po ktorej sa dá krok po kroku pohybovať? Postup a hodnotenie sú v
+[TEST-SCENARIOS.md](TEST-SCENARIOS.md#4-scenario-p2-the-same-task-with-and-without-the-methodology-knowledge-base).
+Variant „bez“ ponechá v znalostnej báze platformu, layout a asistenta a odstráni iba metodiky,
+takže asistent má v oboch variantoch rovnaké tooly aj prompty.
+
+**Hodnotenie.** Oba varianty sa merajú pravidlami samotnej metodiky v `rules-seed/`: pri C4
+mapovaním `C4-EA-001` a pravidlom kontajnerov `C4-L2-CONTAINER`, pri ArchiMate profilom ArchiMate3
+(`ARCHIMATE-EA-001`). Pohľad sa počíta ako pohľad ArchiMate, keď je jeho typ profilu ArchiMate3.
+EA takému pohľadu ponechá `Diagram_Type` „Logical“ a typ profilu zapíše do `StyleEx` diagramu.
+
+| Metóda | Znalostná báza | Koniec | Kolá, minúty | Prvky podľa metódy | Väzby podľa metódy | Diagramy podľa pravidla |
+|---|---|---|---|---|---|---|
+| Model C4 | s | DONE | 17, 14,9 | **9 / 9** | **10 / 10** | **1 / 1** diagram kontajnerov |
+| Model C4 | bez | DONE | 22, 24,6 | 0 / 22 | 0 / 26 | 0 / 1 |
+| ArchiMate 3.1 | s | DONE | 8, 38,4 | **40 / 40** | **65 / 65** | **3 / 3** pohľady ArchiMate |
+| ArchiMate 3.1 | bez | zastavený (bez odpovede do 15 min) | 7, 76,3 | 55 / 55 | 0 / 44 | 0 / 3 |
+
+**Bez znalostnej bázy** beh C4 urobil z každého prvku Object s vlastným stereotypom («Person»,
+«Container», «Database Container», «External System»), z každej väzby Association a diagram
+kontajnerov bez hranice systému. Beh ArchiMate mal prvky správne, lebo profil ArchiMate3 je
+v katalógu platformy a schémy toolov ho ponúkajú aj bez metodiky. Väzby (35 Dependency,
+9 Association) ani pohľady (tri obyčajné diagramy Logical) však podľa profilu neurobil. Trval aj
+dvakrát dlhšie a skončil na časovom limite.
+
+**So znalostnou bázou** oba behy modelovali podľa metódy od začiatku do konca. V C4: osoby
+a kontajnery podľa mapovania, iba Dependency a hranica okolo kontajnerov, osoby a externý systém
+mimo nej. V ArchiMate: prvky, väzby (Serving, Realization, Access, Assignment, Association)
+aj pohľady cez profil.
+
+| Diagram kontajnerov C4 so znalostnou bázou | bez nej |
+|---|---|
+| ![Kontajnery C4 so znalostnou bázou](img/p2-c4-containers-with-kb.png) | ![Kontajnery C4 bez znalostnej bázy](img/p2-c4-containers-without-kb.png) |
+
+| Vrstvový pohľad ArchiMate so znalostnou bázou | bez nej |
+|---|---|
+| ![Vrstvový pohľad ArchiMate so znalostnou bázou](img/p2-archimate-layered-with-kb.png) | ![Vrstvový pohľad ArchiMate bez znalostnej bázy](img/p2-archimate-layered-without-kb.png) |
+
+Obrázky sú schematický náhľad samotného servera (`ea_db_render_diagram`) nakreslený z geometrie
+v repozitári.
+
+**Čo skóre nemeria.** Overuje, že väzba je väzba ArchiMate, nie že ju metamodel medzi týmito
+dvoma typmi prvkov dovoľuje. Beh TOGAF má napríklad Realization z aplikačných komponentov na
+dátové objekty, kde ArchiMate používa Access. Neposudzuje, či model pokrýva zadanie. A ide o jeden
+beh na variant: ukazuje veľkosť efektu, nie jeho rozptyl.
+
 ---
 
 ## Jednotkové testy
 
-`npm test` — **254 testov v 58 sadách**, všetky prechádzajú, bez databázy aj bez PCS; v CI pri každom pushi.
-
-| Oblasť | Testy | Pokrýva |
-|---|---|---|
-| Layout | 189 | výber algoritmu, každý engine, odvodenie vnorenia, ELK kontajnery, dráhy, riadky ArchiMate, sadzba textu, scorecard |
-| Priamy SQL | 52 | zoznam povolených tabuliek, parametrizované šablóny, dávky, mapovanie výsledku transakcie, DUID, geometria, čiary, stereotypy, scenáre |
-| OSLC klient | 13 | izolácia požiadaviek, opakovanie po 401, čítanie kolekcií, zobrazované meno používateľa |
-
-Zatiaľ bez jednotkových testov: obsluha toolov v `src/tools.ts` a poskytovatelia znalostnej bázy
-v `src/rules/`. Obe sa overujú naživo v S1 a S4.
+`npm test`: **392 testov v 106 sadách** pre server a `uv run pytest` v `assistant/api`:
+**72 testov** pre API asistenta. Všetky prechádzajú bez databázy, PCS aj LLM a CI ich spúšťa pri
+každom pushi. Čo ktorá oblasť pokrýva, je v [TEST-SCENARIOS.md](TEST-SCENARIOS.md#1-unit-tests).
 
 ## Známe obmedzenia
 
@@ -176,17 +259,19 @@ v `src/rules/`. Obe sa overujú naživo v S1 a S4.
 - **Odvodzovanie vzťahov ArchiMate** (ArchiMate 3.1, príloha B) nie je v znalostnej báze; vzťahy
   sa riadia aspektmi, mimo nich sa použije Association.
 - **Vodorovné dráhy** sa nezoraďujú podľa toku; zvislé áno.
-- **Rozpoznanie profilu artefaktu** je stále v kóde (`src/layout/artifact-profile.ts`), nie v znalostnej báze.
 - **Staré riadky `t_diagramlinks`** sa pri prepočítaní layoutu nemažú.
 - **Väčšina typov prvkov nemá metodické usmernenie** v ukážkovej metodike; metodika ArchiMate pokrýva svoj katalóg.
 - **`preserveElementSizes`** nevie rozlíšiť rozmery nastavené človekom od rozmerov zapísaných predošlým behom.
 - **Väzby cez medziľahlú vrstvu** (Business → Technology ponad Application) sa kreslia rovno; kanál sa používa len v rámci riadku.
+- **Husté pohľady** (30 väzieb na 16 prvkoch v pohľade kooperácie aplikácií z P1) majú stále
+  čiary cez riadok boxov.
+- **Konce čiar sa rozkladajú iba po hornej a dolnej strane.** Čiary, ktoré končia na ľavej alebo
+  pravej strane boxu, končia stále v jednom bode.
 
 ## Plánované scenáre
 
 | # | Scenár | Čo by meral |
 |---|---|---|
-| P1 | Zadanie v [zadanie-rezervacie.md](zadanie-rezervacie.md) od textu po hotové diagramy | pokrytie požiadaviek modelom, počet volaní toolov, čas, zásahy človeka |
-| P2 | Tá istá úloha so znalostnou bázou metodiky a bez nej | porušenia pravidiel, nesprávne typy prvkov a väzieb — výskumná otázka projektu v číslach |
+| P2 | Opakovanie každého variantu a TOGAF bez znalostnej bázy | rozptyl efektu P2, nie iba jeho veľkosť |
 | P3 | Upgrade na Pro Cloud Server 6.5 | zmeny OSLC API, regresie toolov (PCS 6.5 mení autentifikáciu a po upgrade nespustí existujúce HTTP porty) |
 | P4 | S5 na nasadení v Kubernetes | izolácia pri skutočnej súbežnosti |

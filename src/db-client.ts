@@ -264,6 +264,12 @@ export interface DiagramInfo {
   name: string;
   /** t_diagram.Diagram_Type — "Logical", "Use Case", "Sequence", … */
   diagramType: string;
+  /**
+   * The profile's view type, from StyleEx MDGDgm= ("ArchiMate3::Application"), when the diagram
+   * is one. EA keeps such a view's Diagram_Type at its base ("Logical"), so this is the only place
+   * that tells an ArchiMate view from a plain Logical diagram.
+   */
+  profileType?: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -1337,16 +1343,20 @@ export class EaDbClient {
   /** The diagram's own row, or null when no diagram has this GUID. */
   async getDiagramInfo(diagramGuid: string): Promise<DiagramInfo | null> {
     const rawGuid = ensureBraces(diagramGuid.replace(/^dg_/, ""));
-    const { rows } = await this.runQuery<{ Diagram_ID: string; ea_guid: string; Name: string | null; Diagram_Type: string | null }>(
-      "SELECT Diagram_ID, ea_guid, Name, Diagram_Type FROM t_diagram WHERE ea_guid = ?", [rawGuid]
+    const { rows } = await this.runQuery<{
+      Diagram_ID: string; ea_guid: string; Name: string | null; Diagram_Type: string | null; StyleEx: string | null;
+    }>(
+      "SELECT Diagram_ID, ea_guid, Name, Diagram_Type, StyleEx FROM t_diagram WHERE ea_guid = ?", [rawGuid]
     );
     const row = rows[0];
     if (!row) return null;
+    const profileType = /(?:^|;)MDGDgm=([^;]+)/.exec(row.StyleEx ?? "")?.[1];
     return {
       diagramId: Number(row.Diagram_ID),
       diagramGuid: `dg_${row.ea_guid}`,
       name: row.Name ?? "",
       diagramType: row.Diagram_Type ?? "",
+      ...(profileType ? { profileType } : {}),
     };
   }
 

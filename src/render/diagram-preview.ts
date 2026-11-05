@@ -64,7 +64,8 @@ export async function renderDiagramPreview(
   const textSizing = (await getLayoutRules("generic")).textSizing;
   const drawing = renderDiagramSvg({
     name: diagram.name,
-    diagramType: diagram.diagramType,
+    // A profile's view (ArchiMate3::Application) says more than its base type (Logical).
+    diagramType: diagram.profileType ?? diagram.diagramType,
     objects,
     links: linksFromDiagram(rows, modelConnectors),
     ...(textSizing ? { text: { charWidth: textSizing.charWidth, lineHeight: textSizing.lineHeight } } : {}),

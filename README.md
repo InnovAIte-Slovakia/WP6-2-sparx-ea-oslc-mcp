@@ -27,7 +27,8 @@ Further documents:
 [Deployment](docs/DEPLOYMENT.md) (workstation, Docker Compose, Kubernetes, hardening) ·
 [Knowledge base](docs/KNOWLEDGE-BASE.md) (the ArchiMate, TOGAF and C4 methodologies, loading them into Neo4j, adding your own) ·
 [Test scenarios](docs/TEST-SCENARIOS.md) (unit tests, live scenarios, P1 and P2) ·
-[Evaluation](docs/EVALUATION.md) ·
+[Evaluation](docs/EVALUATION.md) (live scenarios, P1 and P2 results) ·
+[Changelog](CHANGELOG.md) ·
 [Modelling assistant](assistant/README.md).
 
 ---
@@ -142,11 +143,11 @@ silently replaced by the service account.
 
 | | |
 |---|---|
-| MCP tools | 80 (52 enabled by default; `db`, `raw` and `rules` toolsets opt-in) |
-| Source | about 15,400 lines of TypeScript (12,000 without comments and blank lines), of which 2,800 in the layout engine and 2,400 in the knowledge base |
-| Tests | 254, run without a database or a PCS |
+| MCP tools | 82 (53 enabled by default; `db`, `raw` and `rules` toolsets opt-in) |
+| Source | about 18,200 lines of TypeScript (13,800 without comments and blank lines), of which 3,000 in the layout engine and 2,800 in the knowledge base; the assistant about 2,000 (Python API and React UI) |
+| Tests | 392 for the server and 72 for the assistant, run without a database, a PCS or an LLM |
 | Verified against | Sparx Pro Cloud Server 6.1.165 and 6.1.168 |
-| Live evaluation | 16 diagram types and every tool against a live PCS; 18 defects found and fixed — [docs/EVALUATION.md](docs/EVALUATION.md) |
+| Live evaluation | 16 diagram types and every tool against a live PCS; 18 defects found and fixed; the assistant with and without the methodology knowledge base (P1, P2) — [docs/EVALUATION.md](docs/EVALUATION.md) |
 
 ## Related tools
 

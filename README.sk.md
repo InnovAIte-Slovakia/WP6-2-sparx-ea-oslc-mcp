@@ -27,7 +27,8 @@ MCP server pre Sparx Enterprise Architect cez Pro Cloud Server (PCS) OSLC API. U
 [Znalostná báza](docs/KNOWLEDGE-BASE.sk.md) (metodiky ArchiMate, TOGAF a C4, nahratie do Neo4j, vlastná metodika) ·
 [Nasadenie](docs/DEPLOYMENT.md) (pracovná stanica, Docker Compose, Kubernetes, zabezpečenie; anglicky) ·
 [Testovacie scenáre](docs/TEST-SCENARIOS.md) (unit testy, živé scenáre, P1 a P2; anglicky) ·
-[Evaluácia](docs/EVALUATION.sk.md) ·
+[Evaluácia](docs/EVALUATION.sk.md) (scenáre naživo, výsledky P1 a P2) ·
+[Zoznam zmien](CHANGELOG.md) ·
 [Asistent modelovania](assistant/README.md).
 
 ---
@@ -139,11 +140,11 @@ nahradenia servisným účtom.
 
 | | |
 |---|---|
-| MCP tooly | 80 (52 zapnutých štandardne; toolsety `db`, `raw` a `rules` sa zapínajú explicitne) |
-| Zdrojový kód | asi 15 400 riadkov TypeScriptu (12 000 bez komentárov a prázdnych riadkov), z toho 2 800 v layout engine a 2 400 v znalostnej báze |
-| Testy | 254, bežia bez databázy aj bez PCS |
+| MCP tooly | 82 (53 zapnutých štandardne; toolsety `db`, `raw` a `rules` sa zapínajú explicitne) |
+| Zdrojový kód | asi 18 200 riadkov TypeScriptu (13 800 bez komentárov a prázdnych riadkov), z toho 3 000 v layout engine a 2 800 v znalostnej báze; asistent asi 2 000 (API v Pythone a UI v Reacte) |
+| Testy | 392 pre server a 72 pre asistenta, bežia bez databázy, PCS aj LLM |
 | Overené na | Sparx Pro Cloud Server 6.1.165 a 6.1.168 |
-| Overenie naživo | 16 typov diagramov a všetky tooly proti živému PCS; 18 chýb nájdených a opravených — [docs/EVALUATION.sk.md](docs/EVALUATION.sk.md) |
+| Overenie naživo | 16 typov diagramov a všetky tooly proti živému PCS; 18 chýb nájdených a opravených; asistent so znalostnou bázou metodiky a bez nej (P1, P2) — [docs/EVALUATION.sk.md](docs/EVALUATION.sk.md) |
 
 ## Príbuzné nástroje
 

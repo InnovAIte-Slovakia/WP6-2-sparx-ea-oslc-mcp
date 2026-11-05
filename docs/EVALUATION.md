@@ -15,6 +15,8 @@ in a real Enterprise Architect repository. That takes live runs, so this documen
 - [S3 — Layout quality](#s3--layout-quality)
 - [S4 — Methodology knowledge base](#s4--methodology-knowledge-base)
 - [S5 — Several users on one server](#s5--several-users-on-one-server)
+- [P1 — From a specification to a model, through the assistant](#p1--from-a-specification-to-a-model-through-the-assistant)
+- [P2 — With and without the methodology knowledge base](#p2--with-and-without-the-methodology-knowledge-base)
 - [Unit tests](#unit-tests)
 - [Known limitations](#known-limitations)
 - [Planned scenarios](#planned-scenarios)
@@ -44,6 +46,7 @@ measured, not inferred from the code.
 | MDG technologies in the model | ArchiMate 3, BPMN 2.0, SysML 1.4, GML, plus EA's built-in requirement and StrategyMap profiles |
 | Server runtime | Bun in the Debian image from `Dockerfile`, and Node 22 for development |
 | Knowledge base | Neo4j 5.26 (local `docker compose`) |
+| Assistant (P1, P2) | `assistant/` with a large general-purpose LLM behind an OpenAI-compatible gateway (LiteLLM) |
 | Test data | A dedicated test root in a shared reference model; one package per scenario. No production content was modified. |
 
 ---
@@ -154,20 +157,104 @@ above it was **0**.
 | A caller token rejected by PCS is returned as 401, not replaced by the service account | ✅ | unit |
 | The same on the Kubernetes deployment | pending | — |
 
+## P1 — From a specification to a model, through the assistant
+
+**Goal.** The assistant turns a written specification into a model that follows a named
+methodology. A person only approves or dismisses the changes it proposes. The scenario, its
+steps and the approval rule are in [TEST-SCENARIOS.md](TEST-SCENARIOS.md#3-scenario-p1-from-a-specification-to-a-model-through-the-assistant);
+the input is [zadanie-rezervacie.md](zadanie-rezervacie.md), a meeting-room booking system.
+
+**Runs.** 27 runs between 2026-10-21 and 2026-11-05: ArchiMate 3.1 (10), TOGAF with ArchiMate
+principles (7) and the C4 model (7), and three with no methodology in the knowledge base (P2).
+What a run found was fixed and checked by the next one. The table shows the last run
+of each method, on the current server and knowledge base. Counts are read back from the model
+after the run, not taken from what the assistant reported.
+
+| Method | End | Turns, minutes | Cards applied / failed / dismissed | Elements | Relationships | Diagrams (elements, lines) |
+|---|---|---|---|---|---|---|
+| ArchiMate 3.1 | DONE in both phases | 8, 38.4 | 129 / 0 / 0 | 40 | 65 | 3: motivation (20, 11), layered (14, 14), application cooperation (16, 30) |
+| TOGAF with ArchiMate principles | DONE in both phases | 9, 13.2 | 68 / 1 / 0 | 27 | 34 | 1: application architecture (26, 34) |
+| C4 model | DONE in both phases | 17, 14.9 | 39 / 0 / 15 | 9 | 10 | 2: system context (5, 4), containers (8, 6) |
+
+The failed TOGAF card was a layout given the model's name instead of a diagram identifier; the
+tool now refuses that before the card is shown. The 15 dismissed C4 cards used identifiers the
+assistant had not read; the approval rule dismissed them and the next answer used the real ones.
+
+**What the runs found and what changed.**
+
+| Found in a run | Change | Where |
+|---|---|---|
+| ArchiMate elements created as UML boxes with a text stereotype | A profile type creates the real MDG element, relationship or view | server |
+| `ea_create_connector` sent a direction PCS refuses | The schema offers only the directions PCS declares | server |
+| A proposal with an identifier the assistant made up | Refused at once, before a card is shown | assistant |
+| The same creation proposed twice in one answer | One answer proposes each change once | assistant |
+| 50 layouts tried in two answers | One layout per diagram per answer, judged from `analyze_diagram` | knowledge base |
+| Guidance asked once, for the overview only, so the container step was missed | Guidance is asked again at each step | knowledge base |
+| The C4 context step offered a boundary and associations | It offers people, systems and dependencies only | knowledge base |
+| A C4 diagram laid out as ArchiMate rows | The ArchiMate rule also needs ArchiMate elements on the diagram | knowledge base |
+| The boundary's name ran over the first container | A frame is as wide as its name needs | knowledge base, layout |
+| A stereotype and name that do not fit their box | A kept box grows until they fit | layout |
+| Several lines meeting one side of a box at one point | Their ends are spread along the side | layout |
+| The assistant raised node spacing to move a label | The prompt says spacing moves boxes, not labels | knowledge base |
+
+## P2 — With and without the methodology knowledge base
+
+**Goal.** Put a number on the project's research question: does a navigable methodology
+knowledge base make an assistant model by the methodology? Set-up and scoring are in
+[TEST-SCENARIOS.md](TEST-SCENARIOS.md#4-scenario-p2-the-same-task-with-and-without-the-methodology-knowledge-base).
+"Without" keeps the platform, layout and assistant parts of the knowledge base and removes only
+the methodologies, so the assistant has the same tools and prompts in both conditions.
+
+**Scoring.** Both conditions are measured by the methodology's own rules in `rules-seed/`: for
+C4 the mapping `C4-EA-001` and the container rule `C4-L2-CONTAINER`, for ArchiMate the ArchiMate3
+profile (`ARCHIMATE-EA-001`). A view counts as an ArchiMate view when its profile type is
+ArchiMate3. EA keeps such a view's `Diagram_Type` at "Logical" and records the profile type in
+the diagram's `StyleEx`.
+
+| Method | Knowledge base | End | Turns, minutes | Elements by the method | Relationships by the method | Diagrams by the rule |
+|---|---|---|---|---|---|---|
+| C4 model | with | DONE | 17, 14.9 | **9 / 9** | **10 / 10** | **1 / 1** container diagram |
+| C4 model | without | DONE | 22, 24.6 | 0 / 22 | 0 / 26 | 0 / 1 |
+| ArchiMate 3.1 | with | DONE | 8, 38.4 | **40 / 40** | **65 / 65** | **3 / 3** ArchiMate views |
+| ArchiMate 3.1 | without | stopped (no answer within 15 min) | 7, 76.3 | 55 / 55 | 0 / 44 | 0 / 3 |
+
+**Without the knowledge base**, the C4 run made every element an Object with a stereotype of its
+own («Person», «Container», «Database Container», «External System»), every relationship an
+Association, and a container diagram without the system boundary. The ArchiMate run got the
+elements right, because the ArchiMate3 profile is in the platform catalogue and the tool schemas
+offer it with no methodology at all. It did not reach the relationships (35 Dependency,
+9 Association) or the views (three plain Logical diagrams). It also took twice as long and ended
+on a timeout.
+
+**With the knowledge base**, both runs modelled by the method throughout. In C4: people and
+containers by the mapping, Dependency only, and the boundary around the containers with the
+people and the external system outside. In ArchiMate: elements, relationships (Serving,
+Realization, Access, Assignment, Association) and views through the profile.
+
+| C4 container diagram, with the knowledge base | without |
+|---|---|
+| ![C4 containers with the knowledge base](img/p2-c4-containers-with-kb.png) | ![C4 containers without the knowledge base](img/p2-c4-containers-without-kb.png) |
+
+| ArchiMate layered view, with the knowledge base | without |
+|---|---|
+| ![ArchiMate layered view with the knowledge base](img/p2-archimate-layered-with-kb.png) | ![ArchiMate layered view without the knowledge base](img/p2-archimate-layered-without-kb.png) |
+
+The pictures are the server's own schematic preview (`ea_db_render_diagram`), drawn from the
+geometry in the repository.
+
+**What the score does not measure.** It checks that a relationship is an ArchiMate relationship,
+not that the metamodel allows it between those two element types. The TOGAF run, for example,
+has Realization from application components to data objects, where ArchiMate uses Access. It
+does not judge whether the model covers the specification. And it is one run per condition: it
+shows the size of the effect, not its spread.
+
 ---
 
 ## Unit tests
 
-`npm test` — **254 tests in 58 suites**, all passing, no database or PCS needed; run in CI on every push.
-
-| Area | Tests | Covers |
-|---|---|---|
-| Layout | 189 | algorithm selection, each engine, nesting derivation, ELK containers, lanes, ArchiMate rows, text sizing, scorecard |
-| Direct SQL | 52 | table whitelist, parameterised templates, batching, transaction outcome mapping, DUID, geometry, links, stereotypes, scenarios |
-| OSLC client | 13 | per-request isolation, 401 retry, feature-collection parsing, user display name |
-
-Not covered by unit tests yet: the tool handlers in `src/tools.ts` and the knowledge-base
-providers in `src/rules/`. Both are exercised by S1 and S4 live.
+`npm test`: **392 tests in 106 suites** for the server, and `uv run pytest` in `assistant/api`:
+**72 tests** for the assistant's API. All pass with no database, PCS or LLM, and CI runs both on
+every push. What each area covers is in [TEST-SCENARIOS.md](TEST-SCENARIOS.md#1-unit-tests).
 
 ## Known limitations
 
@@ -176,17 +263,19 @@ providers in `src/rules/`. Both are exercised by S1 and S4 live.
 - **ArchiMate relationship derivation** (ArchiMate 3.1, Appendix B) is not in the knowledge base;
   relationships follow the aspects, anything outside them falls back to Association.
 - **Horizontal lanes** are not ordered by the flow; vertical lanes are.
-- **Artifact-profile detection** is still in code (`src/layout/artifact-profile.ts`), not in the knowledge base.
 - **Old `t_diagramlinks` rows** are not removed when a layout is recomputed.
 - **Most element types have no methodology guidance** in the example methodology; the ArchiMate methodology covers its own catalogue.
 - **`preserveElementSizes`** cannot tell sizes set by a person from sizes written by an earlier run.
 - **Links across an intermediate layer** (Business → Technology over Application) are drawn straight; the channel is used only within a row.
+- **Dense views** (30 relationships on 16 elements in P1's application cooperation view) still
+  have lines crossing a row of boxes.
+- **Line ends are spread along the top and bottom sides only.** Lines meeting the left or right
+  side of a box still end at one point.
 
 ## Planned scenarios
 
 | # | Scenario | What it would measure |
 |---|---|---|
-| P1 | The worked specification in [zadanie-rezervacie.md](zadanie-rezervacie.md), from text to finished diagrams | requirement coverage by the model, number of tool calls, time, human corrections |
-| P2 | The same task with and without the methodology knowledge base | rule violations, wrong element and connector types — the project's research question in numbers |
+| P2 | Repeats of each condition, and TOGAF without the knowledge base | the spread of the P2 effect, not only its size |
 | P3 | Upgrade to Pro Cloud Server 6.5 | OSLC API changes, tool regressions (PCS 6.5 changes authentication and does not start existing HTTP ports after an upgrade) |
 | P4 | S5 on the Kubernetes deployment | isolation under real concurrency |

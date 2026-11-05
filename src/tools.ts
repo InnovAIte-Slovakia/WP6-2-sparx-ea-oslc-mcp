@@ -5300,6 +5300,7 @@ const toolDefinitions: ToolDefinition[] = [
               diagramGuid: preview.diagram.diagramGuid,
               name: preview.diagram.name,
               diagramType: preview.diagram.diagramType,
+              ...(preview.diagram.profileType ? { profileType: preview.diagram.profileType } : {}),
               drawn: preview.drawn,
               ...(preview.skipped.objects || preview.skipped.links ? { skipped: preview.skipped } : {}),
               canvas: preview.canvas,

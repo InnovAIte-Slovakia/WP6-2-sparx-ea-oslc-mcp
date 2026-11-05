@@ -17,7 +17,7 @@ suites on every push and pull request (`.github/workflows/ci.yml`).
 ```bash
 npm ci
 npm run typecheck
-npm test                       # the MCP server: 391 tests
+npm test                       # the MCP server: 392 tests
 
 cd assistant/api
 uv run pytest -q               # the assistant's API: 72 tests
@@ -122,6 +122,8 @@ selection comes from the knowledge base as well, so without it the assistant can
 
 A run's score is the share of elements and relationships that follow the methodology, the
 number of diagrams that meet the diagram rule, and the turns and minutes it took.
+
+The results of both scenarios are in [EVALUATION.md](EVALUATION.md#p1--from-a-specification-to-a-model-through-the-assistant).
 
 **Reading the result.** One run per condition shows the size of the effect, not its spread. The
 same model on the same task varies from run to run, so repeat a condition before you compare

@@ -170,6 +170,21 @@ describe("EaDbClient reads", () => {
     assert.equal(await empty.getDiagramInfo(DG), null);
   });
 
+  it("getDiagramInfo reads a profile view's type from StyleEx: its Diagram_Type is the base", async () => {
+    // P2 ArchiMate, 2026-11-05: views created as ArchiMate3::Application read back as "Logical",
+    // and the scorer counted every one of them as not an ArchiMate view.
+    const { db } = stubbed(() => ({ rows: [{
+      Diagram_ID: "984", ea_guid: "{11111111-1111-1111-1111-111111111111}", Name: "Application cooperation",
+      Diagram_Type: "Logical", StyleEx: "ExcludeRTF=0;MDGDgm=ArchiMate3::Application;HideConnStereotypes=1;",
+    }] }));
+    assert.equal((await db.getDiagramInfo(DG))!.profileType, "ArchiMate3::Application");
+
+    const { db: plain } = stubbed(() => ({ rows: [{
+      Diagram_ID: "42", ea_guid: "{11111111-1111-1111-1111-111111111111}", Name: "Overview", Diagram_Type: "Logical", StyleEx: "ExcludeRTF=0;",
+    }] }));
+    assert.equal("profileType" in (await plain.getDiagramInfo(DG))!, false);
+  });
+
   it("getDiagramLinks carries stereotype and SubType only when set", async () => {
     const base = { DiagramID: "1", ConnectorID: "7", con_guid: "{C}", con_type: "UseCase", con_name: null, SeqNo: null,
       Geometry: null, Style: null, Path: "10:-20;", Hidden: "0", src_guid: "{S}", tgt_guid: "{T}" };
