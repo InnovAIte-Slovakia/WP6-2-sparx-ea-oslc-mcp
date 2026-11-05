@@ -26,7 +26,7 @@ spec:
       restartPolicy: Never
       containers:
       - name: seed
-        image: registry.example.com/ea-mcp:0.4.2
+        image: registry.example.com/ea-mcp:0.5.0
         command: ["bun", "scripts/seed-kb.mjs", "--verify"]
         envFrom:
         - configMapRef:

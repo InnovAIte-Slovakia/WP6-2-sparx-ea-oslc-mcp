@@ -450,6 +450,7 @@ Server poskytuje tooly rozdelené do 6 toolsetov. Aktívne toolsety sa konfiguru
 |------|-------|
 | `ea_get_service_provider` | Raw OSLC Service Provider XML — na debugovanie. |
 | `ea_get_service_provider_summary` | Prehľad dostupných OSLC endpointov a creation factory paths. |
+| `ea_get_resource_shape` | OSLC Resource Shape, ktorý PCS zverejňuje, ako JSON: každá vlastnosť, ktorú prijme, či je povinná alebo iba na čítanie, jej povolené hodnoty. Pozri ju pred zápisom hodnoty, ktorou si nie si istý. |
 
 ### Read toolset
 
@@ -471,6 +472,7 @@ Server poskytuje tooly rozdelené do 6 toolsetov. Aktívne toolsety sa konfiguru
 | `ea_get_element_details` | Detaily jedného elementu — typ, stereotype, popis, parent. |
 | `ea_get_diagram_details` | Detaily jedného diagramu. |
 | `ea_get_item_details` | Univerzálny get pre akýkoľvek typ zdroja. |
+| `ea_get_diagram_objects` | Prvky umiestnené na diagrame (`el_{GUID}` a názov), na prečítanie pred pridávaním ďalších, aby nevznikla chyba 409. |
 
 #### Sub-resource read
 
@@ -487,6 +489,7 @@ Server poskytuje tooly rozdelené do 6 toolsetov. Aktívne toolsety sa konfiguru
 | `ea_get_maintenance_items` | `changes/`, `defects/`, `issues/`, `tasks/`, ... | Maintenance položky podľa typu. |
 | `ea_get_project_management_items` | `efforts/`, `risks/`, `metrics/` | PM položky — úsilie, riziká, metriky. |
 | `ea_list_link_types` | `lt/` | Všetky connector typy dostupné na tomto PCS. |
+| `ea_get_element_features` | `features/{el}/` | Atribúty aj operácie prvku jedným volaním. |
 
 ### Write toolset
 
@@ -498,6 +501,7 @@ Server poskytuje tooly rozdelené do 6 toolsetov. Aktívne toolsety sa konfiguru
 | `ea_create_element` | Vytvorí element (Class, Component, Actor, UseCase, Interface, ...). Parent: `pk_...` | `el_{GUID}` |
 | `ea_create_diagram` | Vytvorí diagram (Class, Use Case, Sequence, Component, ...). Parent: `pk_...` | `dg_{GUID}` |
 | `ea_create_basic_resource` | Low-level create s explicitným `dctermsType` a `resourceTypeUri`. | — |
+| `ea_check_write` | Spustí vlastné kontroly zapisovacieho toolu nad jeho argumentmi bez zápisu: typ profilu existuje, názov pod rodičom nie je obsadený. | — |
 
 #### Väzby (connectors)
 
@@ -556,6 +560,7 @@ Priame SQL operácie — pre veci ktoré OSLC API nepodporuje. Všetky tooly adr
 | `ea_db_get_element_connectors` | Všetky väzby prvkov so skutočným smerom, typom, stereotypom a SeqNo. |
 | `ea_db_get_elements` | Fakty o prvkoch podľa GUID: typ, stereotyp, alias, balík, vlastník (`ParentID`), classifier, či vlastní diagram. OSLC nič z vlastníctva nevystavuje. |
 | `ea_db_find_elements` | Hľadanie podľa balíkov / súrodeneckých balíkov (`siblingsOfPackage`) / typu / stereotypu / `nameLike`. |
+| `ea_db_render_diagram` | Schematický obrázok (PNG alebo SVG) diagramu z geometrie v repozitári: rámce, dráhy, trasy väzieb a popisy tak, ako ich číta EA. Iba na čítanie. |
 
 #### Zápis
 

@@ -15,8 +15,10 @@ services:
       PORT: "3003"
       STREAMABLE_HTTP: "true"
     restart: unless-stopped
+    # Published on this machine only. The server has no bearer token unless EA_MCP_AUTH_TOKEN is
+    # set in .env; drop "127.0.0.1:" only together with that token.
     ports:
-      - "3003:3003"
+      - "127.0.0.1:3003:3003"
     stdin_open: true
     tty: true
     depends_on:
@@ -31,10 +33,12 @@ services:
     container_name: ea-mcp-neo4j
     restart: unless-stopped
     ports:
-      - "7474:7474"   # HTTP browser — http://localhost:7474
-      - "7687:7687"   # Bolt — the driver connects here
+      - "127.0.0.1:7474:7474"   # HTTP browser — http://localhost:7474
+      - "127.0.0.1:7687:7687"   # Bolt — the driver connects here
     environment:
-      NEO4J_AUTH: "neo4j/eamcplocal"
+      # Local development password; set NEO4J_PASSWORD (shell or .env next to this file) to change
+      # it, and give ea-mcp the same value as EA_RULES_NEO4J_PASSWORD.
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:-eamcplocal}"
       # Local single-instance dev box; APOC is not required by the provider.
       NEO4J_server_memory_heap_max__size: "1G"
       NEO4J_server_memory_pagecache_size: "512M"
@@ -44,7 +48,7 @@ services:
     healthcheck:
       # cypher-shell round-trip, not a port probe: Neo4j accepts TCP well before it
       # will answer a query, and the provider's first call is a query.
-      test: ["CMD-SHELL", "cypher-shell -u neo4j -p eamcplocal 'RETURN 1' || exit 1"]
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1' || exit 1"]
       interval: 10s
       timeout: 10s
       retries: 20

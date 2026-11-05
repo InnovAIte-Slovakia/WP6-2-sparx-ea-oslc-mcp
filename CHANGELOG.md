@@ -34,6 +34,8 @@
   from the diagram's `StyleEx`; its `Diagram_Type` stays at the base type.
 - PCS login uses the one form PCS accepts and stops at a refused password (401, 403, 422).
 - `ea_create_connector` offers only the connector directions PCS declares.
+- Docker Compose publishes ea-mcp, Neo4j and the assistant UI on `127.0.0.1` only, and the local
+  Neo4j password can be set with `NEO4J_PASSWORD`.
 
 ### Fixed
 

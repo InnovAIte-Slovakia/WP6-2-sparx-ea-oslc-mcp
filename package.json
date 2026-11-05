@@ -45,5 +45,11 @@
     "@types/dagre": "^0.7.54",
     "@types/graphlib": "^2.1.11",
     "typescript": "5.9.3"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/InnovAIte-Slovakia/WP6-2-sparx-ea-oslc-mcp.git"
+  },
+  "homepage": "https://github.com/InnovAIte-Slovakia/WP6-2-sparx-ea-oslc-mcp"
 }

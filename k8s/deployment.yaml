@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
       - name: ea-mcp
-        image: registry.example.com/ea-mcp:0.4.2
+        image: registry.example.com/ea-mcp:0.5.0
         imagePullPolicy: IfNotPresent
         ports:
         - name: http

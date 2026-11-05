@@ -354,7 +354,7 @@ docker compose logs -f ea-mcp
 ## Kubernetes
 
 Manifests live in `k8s/`, default namespace `ea-mcp`. Replace the image reference
-(`registry.example.com/ea-mcp:0.4.2`) and the Neo4j URI in `configmap.yaml` with your own.
+(`registry.example.com/ea-mcp:0.5.0`) and the Neo4j URI in `configmap.yaml` with your own.
 
 | File | Description |
 |------|-------------|
@@ -471,6 +471,7 @@ Tools are grouped into toolsets, selected through `EA_TOOLSETS`. The `raw` and `
 |------|-------------|
 | `ea_get_service_provider` | Raw OSLC Service Provider XML — for debugging. |
 | `ea_get_service_provider_summary` | Overview of available OSLC endpoints and creation factory paths. |
+| `ea_get_resource_shape` | The OSLC Resource Shape PCS publishes, as JSON: every property it accepts, whether it is required or read-only, its allowed values. Check it before writing a value you are unsure of. |
 
 ### Read toolset
 
@@ -492,6 +493,7 @@ Tools are grouped into toolsets, selected through `EA_TOOLSETS`. The `raw` and `
 | `ea_get_element_details` | Details of one element — type, stereotype, description, parent. |
 | `ea_get_diagram_details` | Details of one diagram. |
 | `ea_get_item_details` | Universal get for any resource type. |
+| `ea_get_diagram_objects` | Elements placed on a diagram (`el_{GUID}` and title), read before adding more to avoid a 409. |
 
 #### Sub-resource read
 
@@ -508,6 +510,7 @@ Tools are grouped into toolsets, selected through `EA_TOOLSETS`. The `raw` and `
 | `ea_get_maintenance_items` | `changes/`, `defects/`, `issues/`, `tasks/`, ... | Maintenance items by type. |
 | `ea_get_project_management_items` | `efforts/`, `risks/`, `metrics/` | PM items — efforts, risks, metrics. |
 | `ea_list_link_types` | `lt/` | All connector types available on this PCS. |
+| `ea_get_element_features` | `features/{el}/` | Attributes and operations of an element in one call. |
 
 ### Write toolset
 
@@ -519,6 +522,7 @@ Tools are grouped into toolsets, selected through `EA_TOOLSETS`. The `raw` and `
 | `ea_create_element` | Creates an element (Class, Component, Actor, UseCase, Interface, ...). Parent: `pk_...` | `el_{GUID}` |
 | `ea_create_diagram` | Creates a diagram (Class, Use Case, Sequence, Component, ...). Parent: `pk_...` | `dg_{GUID}` |
 | `ea_create_basic_resource` | Low-level create with explicit `dctermsType` and `resourceTypeUri`. | — |
+| `ea_check_write` | Runs a write tool's own checks on its arguments without writing: the profile type exists, the name is not taken under the parent. | — |
 
 #### Connectors
 
@@ -577,6 +581,7 @@ Direct SQL operations — for things the OSLC API does not support. Every tool a
 | `ea_db_get_element_connectors` | All connectors of elements with real direction, type, stereotype and SeqNo. |
 | `ea_db_get_elements` | Element facts by GUID: type, stereotype, alias, package, owner (`ParentID`), classifier, whether it owns a diagram. OSLC exposes none of the ownership. |
 | `ea_db_find_elements` | Search by packages / sibling packages (`siblingsOfPackage`) / type / stereotype / `nameLike`. |
+| `ea_db_render_diagram` | A schematic picture (PNG or SVG) of a diagram from the repository's geometry: frames, lanes, connector routes and labels as EA reads them. Read-only. |
 
 #### Writing
 

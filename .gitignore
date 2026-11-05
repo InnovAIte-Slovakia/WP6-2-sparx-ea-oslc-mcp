@@ -40,8 +40,4 @@ rules-seed/methodology/*
 *.pem
 *.crt
 *.key
-.com_test.py
-.disco.mjs
-gen-arch-diagram.mjs
-docs/architecture.html
 

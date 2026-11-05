@@ -543,13 +543,13 @@ function parseDiagramObjectIdentifierFromResourceUrl(resourceUrl: string | null)
   return null;
 }
 
-// Nový helper - konvertuj OSLC diagram na objekty pre layout
+// Reads an OSLC diagram as the object list the layout works on.
 async function fetchDiagramObjectsFromPCS(
   client: EaPcsClient,
   config: ServerConfig,
   diagramResourcePath: string
 ): Promise<Array<{ ElementID: string; ElementName: string; ElementType: string }>> {
-  // Načítaj diagram detaily
+  // The diagram itself
   const response = await client.request({
     method: "GET",
     path: diagramResourcePath
@@ -559,10 +559,10 @@ async function fetchDiagramObjectsFromPCS(
     throw new Error(`Failed to fetch diagram: ${response.status}`);
   }
 
-  // Parse OSLC RDF XML a extrakt linked elements
+  // Its linked elements, from the OSLC RDF/XML
   const linkedElements = extractLinkedElementsFromDiagram(response.data);
   
-  // Fetchi každý element
+  // Then each element
   const objects: Array<{ ElementID: string; ElementName: string; ElementType: string }> = [];
   
   for (const elementId of linkedElements) {
@@ -585,17 +585,17 @@ async function fetchDiagramObjectsFromPCS(
   return objects;
 }
 
-// Helper - extrakt linked resources z diagram RDF
+// The ss:linkedresources of a diagram, from its RDF/XML.
 function extractLinkedElementsFromDiagram(data: unknown): string[] {
   if (typeof data !== "string") return [];
   
-  // Hľadaj ss:linkedresources
+  // ss:linkedresources
   const regex = /ss:linkedresources>\s*([^<]+)\s*<\/ss:linkedresources/gi;
   const matches = Array.from(data.matchAll(regex));
   return matches.map(m => m[1] ? m[1].trim() : "").filter(Boolean);
 }
 
-// Helper - parse element properties z RDF
+// An element's title and type, from its RDF/XML.
 function parseElementFromRDF(data: unknown): { title?: string; type?: string } {
   if (typeof data !== "string") return {};
   
@@ -886,8 +886,8 @@ async function packageObjectsFromDb(
 }
 
 async function getDiagramObjectsForLayout(client: EaPcsClient, config: ServerConfig, diagramIdentifier: string) {
-  // Pouzi overený diagramobjects/{dg_GUID}/ endpoint (vracia rdfs:member s el_{GUID})
-  // /do/ endpoint nefunguje správne na PCS 6.1.165 – ss:elementid nie je exponované
+  // diagramobjects/{dg_GUID}/ is the endpoint verified to work: it returns rdfs:member with el_{GUID}.
+  // /do/ does not work on PCS 6.1.165: it does not expose ss:elementid.
   const path = `/${client.getModelName()}/oslc/am/diagramobjects/${diagramIdentifier}/`;
 
   const response = await client.request({
@@ -896,8 +896,8 @@ async function getDiagramObjectsForLayout(client: EaPcsClient, config: ServerCon
     headers: { Accept: 'application/rdf+xml' }
   });
 
-  // diagramobjects/ vracia rdfs:member > oslc_am:Resource s dcterms:identifier = el_{GUID}
-  // summarizeItemsFromResponse parsuje tieto správne
+  // diagramobjects/ returns rdfs:member > oslc_am:Resource with dcterms:identifier = el_{GUID},
+  // which summarizeItemsFromResponse parses.
   const items = summarizeItemsFromResponse(response, config)
     .filter(item => item.guid && /^el_/i.test(item.guid));
 
@@ -914,7 +914,7 @@ async function getDiagramObjectsForLayout(client: EaPcsClient, config: ServerCon
     return [...fromOslc, ...(await packageObjectsFromDb(client, config, diagramIdentifier, fromOslc))];
   }
 
-  // Fallback: skús /do/ query (pre iné PCS verzie)
+  // Fallback: the /do/ query, for other PCS versions
   const fallbackPath = `/${client.getModelName()}/oslc/am/do/` +
                `?oslc.where=ss:diagramid="${diagramIdentifier}"` +
                `&oslc.select=ss:guid,ss:elementid,ss:left,ss:top,ss:right,ss:bottom,dcterms:title,dcterms:type`;
@@ -2361,7 +2361,7 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_place_on_diagram_raw",
-    description: "NEFUNKČNÉ na PCS 6.1.165 — pu/resource/ odmieta ss:linkedresources (Invalid property). Použite namiesto toho ea_add_element_to_diagram alebo ea_add_elements_to_diagram ktoré využívajú funkčný cf/diagramobject/ endpoint.",
+    description: "Does not work on PCS 6.1.165: pu/resource/ refuses ss:linkedresources (Invalid property). Use ea_add_element_to_diagram or ea_add_elements_to_diagram instead; they use the cf/diagramobject/ endpoint, which works.",
     toolset: "write",
     isWrite: true,
     register(server, { client }) {
@@ -2369,7 +2369,7 @@ const toolDefinitions: ToolDefinition[] = [
         "ea_place_on_diagram_raw",
         {
           description:
-            "NEFUNKČNÉ na PCS 6.1.165 — pu/resource/ odmieta ss:linkedresources. Diagram placement cez OSLC nie je podporovaný touto verziou PCS.",
+            "Does not work on PCS 6.1.165: pu/resource/ refuses ss:linkedresources, so this PCS version cannot place elements on a diagram this way. Use ea_add_element_to_diagram or ea_add_elements_to_diagram.",
           inputSchema: {
             diagramResourceIdentifier: z
               .string()

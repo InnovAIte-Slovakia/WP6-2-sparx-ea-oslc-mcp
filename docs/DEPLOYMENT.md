@@ -84,14 +84,17 @@ A local MCP client over stdio (Claude Desktop, Claude Code, Cursor, …):
 
 ## 4. With Docker Compose
 
-`docker-compose.yml` starts ea-mcp and a local Neo4j (`neo4j/eamcplocal`, data in a volume).
+`docker-compose.yml` starts ea-mcp and a local Neo4j (data in a volume). Both publish their ports
+on `127.0.0.1` only. Neo4j's password is `eamcplocal` unless `NEO4J_PASSWORD` is set in the same
+`.env`; it is meant for a workstation, so set your own on any shared machine.
 
 ```bash
 cp .env.example .env
 # in .env:  EA_PCS_*, optionally EA_DB_*, and
 #   EA_RULES_NEO4J_URI=bolt://neo4j:7687
 #   EA_RULES_NEO4J_USER=neo4j
-#   EA_RULES_NEO4J_PASSWORD=eamcplocal
+#   NEO4J_PASSWORD=<your password>          # used by the Neo4j container
+#   EA_RULES_NEO4J_PASSWORD=<the same>        # used by ea-mcp
 docker compose up --build -d
 docker compose exec ea-mcp bun scripts/seed-kb.mjs --verify     # load the knowledge base once
 curl http://localhost:3003/health
@@ -100,7 +103,7 @@ curl http://localhost:3003/health
 Instead of the seed script, the knowledge base can also be loaded from the Cypher file:
 
 ```bash
-docker compose exec -T neo4j cypher-shell -u neo4j -p eamcplocal < kb/ea-mcp-kb.cypher
+docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#neo4j/}"' < kb/ea-mcp-kb.cypher
 ```
 
 **With the assistant.** `assistant/docker-compose.yml` includes the file above and adds the
@@ -110,7 +113,7 @@ assistant's API and web UI:
 cd assistant
 cp .env.example .env        # LITELLM_BASE_URL, LITELLM_API_KEY, LITELLM_MODEL, EA_MODEL
 docker compose up --build -d
-# http://localhost:8080
+# http://localhost:8080 (published on 127.0.0.1 only)
 ```
 
 The assistant's settings are listed in [assistant/README.md](../assistant/README.md). In a
