@@ -30,6 +30,15 @@ import { countWrappedLines, DEFAULT_TEXT_SIZING, grownToLabel, isFixedGlyph, siz
 
 export type ElkDirection = "DOWN" | "UP" | "RIGHT" | "LEFT";
 
+/**
+ * A caller's `direction` (LR, TB, …) in ELK's terms. Without it the container engine took the
+ * profile's direction only: a C4 context with two Components went to ELK, and direction LR
+ * still came out top-down, the people in a row above the system.
+ */
+export function elkDirectionOf(direction: "LR" | "TB" | "RL" | "BT" | undefined): ElkDirection | undefined {
+  return direction ? ({ LR: "RIGHT", TB: "DOWN", RL: "LEFT", BT: "UP" } as const)[direction] : undefined;
+}
+
 export interface ElkPlacement {
   x: number;
   y: number;

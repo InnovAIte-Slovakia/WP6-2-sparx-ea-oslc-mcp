@@ -125,6 +125,13 @@ async def test_options_become_buttons_and_blank_options_are_dropped():
     assert ("choices", {"question": "Which?", "options": ["A", "B"]}) in events
 
 
+async def test_options_sent_as_a_string_make_no_buttons_and_repeats_make_one():
+    events = await run([start("ask_options", {"question": "Which?", "options": '["Áno", "Nie"]'})])
+    assert not [e for e, _ in events if e == "choices"]
+    events = await run([start("ask_options", {"question": "Which?", "options": ["A", "B", "A"]})])
+    assert ("choices", {"question": "Which?", "options": ["A", "B"]}) in events
+
+
 async def test_a_picture_goes_out_after_the_tool_that_drew_it():
     sink = ImageSink()
     sink._images.append(DiagramImage("ea_db_render_diagram", "image/png", "AAAA", "dg_{00000000-0000-0000-0000-000000000001}"))

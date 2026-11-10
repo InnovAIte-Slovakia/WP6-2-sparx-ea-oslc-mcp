@@ -9,7 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { applyExplicitMembership, deriveContainment, containmentDepth, groupByParent, isContainerType, ownershipEdges, synthesiseContainment } from "../containment.js";
-import { layoutHierarchical } from "../elk-layout.js";
+import { elkDirectionOf, layoutHierarchical } from "../elk-layout.js";
 import { LAYOUT_DEFAULTS } from "../../rules/layout-defaults.js";
 import type { DiagramElement } from "../../types/diagram.js";
 
@@ -381,5 +381,25 @@ describe("a frame's name", () => {
     assert.ok(LAYOUT_DEFAULTS.generic.frameTitle, "the seed's generic profile carries frameTitle");
     const res = await layoutHierarchical(els, [{ from: "web", to: "app" }], { rules });
     assert.ok(res.positions.get("b")!.width! < name.length * rules.textSizing!.charWidth);
+  });
+});
+
+describe("the caller's direction in the container engine", () => {
+  it("lays a C4 context left to right when asked, people first", async () => {
+    const actor = (id: string): DiagramElement => ({ id, label: id, type: "Actor", stereotype: "Person" });
+    const els: DiagramElement[] = [
+      actor("employee"), actor("manager"), actor("reception"),
+      { id: "system", label: "Booking System", type: "Component", stereotype: "Software System" },
+      { id: "calendar", label: "Calendar System", type: "Component", stereotype: "External Software System" },
+    ];
+    const edges = [
+      { from: "employee", to: "system" }, { from: "manager", to: "system" },
+      { from: "reception", to: "system" }, { from: "system", to: "calendar" },
+    ];
+    assert.equal(elkDirectionOf("LR"), "RIGHT");
+    assert.equal(elkDirectionOf(undefined), undefined);
+    const res = await layoutHierarchical(els, edges, { rules: LAYOUT_DEFAULTS.generic, direction: elkDirectionOf("LR")! });
+    const x = (id: string) => res.positions.get(id)!.x;
+    assert.ok(x("employee") < x("system") && x("system") < x("calendar"), `x: ${["employee", "system", "calendar"].map(x).join(", ")}`);
   });
 });

@@ -453,7 +453,8 @@
           {
             "profile": "actor_catalog",
             "confidence": 0.85,
-            "hasNoType": ["UseCase"],
+            "hasNoType": ["UseCase", "Component"],
+            "_why": "A C4 system context diagram is mostly people too: three persons, the system and one external system came out as a catalogue, the people in a row with every label crossing above the system. A catalogue has no systems in it.",
             "shareAbove": {
               "type": "Actor",
               "share": 0.5

@@ -43,6 +43,11 @@ describe("resolveArtifactProfile with the seed policy", () => {
     assert.deepEqual([catalogue.profile, catalogue.reason], ["actor_catalog", "3 Actor elements and no use cases"]);
   });
 
+  it("does not take a C4 system context, mostly people, for an actor catalogue", () => {
+    const context = [...els("Actor", 3, "Person"), ...els("Component", 1, "Software System"), ...els("Component", 1, "External Software System")];
+    assert.equal(detect(context, "component").profile, "generic");
+  });
+
   it("needs a majority of requirements, so one traced onto a class diagram does not decide", () => {
     assert.equal(detect([...els("Requirement", 3), ...els("Boundary", 1)], "Custom").profile, "requirement");
     assert.equal(detect([...els("Requirement", 1), ...els("Class", 4)], "Logical").profile, "generic");

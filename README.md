@@ -24,6 +24,8 @@ An MCP server for Sparx Enterprise Architect through the Pro Cloud Server (PCS) 
 - [License](#license)
 
 Further documents:
+[User guide](docs/USER-GUIDE.md) (the assistant and an MCP client, step by step, with screenshots) ·
+[Architecture](docs/ARCHITECTURE.md) (components, modules, flows, security model) ·
 [Deployment](docs/DEPLOYMENT.md) (workstation, Docker Compose, Kubernetes, hardening) ·
 [Knowledge base](docs/KNOWLEDGE-BASE.md) (the ArchiMate, TOGAF and C4 methodologies, loading them into Neo4j, adding your own) ·
 [Test scenarios](docs/TEST-SCENARIOS.md) (unit tests, live scenarios, P1 and P2) ·
@@ -145,7 +147,7 @@ silently replaced by the service account.
 |---|---|
 | MCP tools | 82 (53 enabled by default; `db`, `raw` and `rules` toolsets opt-in) |
 | Source | about 18,200 lines of TypeScript (13,800 without comments and blank lines), of which 3,000 in the layout engine and 2,800 in the knowledge base; the assistant about 2,000 (Python API and React UI) |
-| Tests | 392 for the server and 72 for the assistant, run without a database, a PCS or an LLM |
+| Tests | 394 for the server and 73 for the assistant, run without a database, a PCS or an LLM |
 | Verified against | Sparx Pro Cloud Server 6.1.165 and 6.1.168 |
 | Live evaluation | 16 diagram types and every tool against a live PCS; 18 defects found and fixed; the assistant with and without the methodology knowledge base (P1, P2) — [docs/EVALUATION.md](docs/EVALUATION.md) |
 
@@ -194,8 +196,11 @@ AI Agent (Claude / GPT / ...)
   Sparx EA Pro Cloud Server
         │
         ▼
-  EA Model (MS SQL Server) ◄── optionally also directly via mssql
+  EA Model (MS SQL Server) ◄── optionally also directly, through a pyodbc bridge
 ```
+
+Components, modules, the knowledge base, the assistant and the security model in detail:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 The server talks to PCS primarily **through the OSLC REST API**. The direct SQL connection (`db` toolset) is optional and activates when `EA_DB_SERVER` and `EA_DB_DATABASE` are set.
 
@@ -655,9 +660,12 @@ declare its own. A second methodology therefore shares the same catalogue instea
 rules-seed/
   platform/      platform.json + rules.json      generated from PCS shapes — PUBLISHED
   layout/        layout.json   + rules.json      layout policy — PUBLISHED
+  assistant/     assistant.json + rules.json     assistant prompts, server texts — PUBLISHED
   methodology/
     example/     methodology.json + rules.json   minimal worked example — PUBLISHED
     archimate/   methodology.json + rules.json   ArchiMate 3.1 (open standard) — PUBLISHED
+    togaf/       methodology.json + rules.json   TOGAF 10 ADM, applied with ArchiMate — PUBLISHED
+    c4/          methodology.json + rules.json   the C4 model — PUBLISHED
     <yours>/     …                               gitignored
 ```
 

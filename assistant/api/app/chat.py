@@ -87,7 +87,10 @@ async def translate_events(
                 elif name == PROPOSE_CHANGE:
                     proposing[event.get("run_id", "")] = args
                 elif name == ASK_OPTIONS:
-                    options = [str(o) for o in (args.get("options") or []) if str(o).strip()]
+                    # The input is not validated yet: a string sent for the list would become one
+                    # button per character. The tool refuses it and the model sends a list.
+                    raw = args.get("options")
+                    options = list(dict.fromkeys(str(o) for o in raw if str(o).strip())) if isinstance(raw, list) else []
                     if options:
                         yield sse("choices", {"question": str(args.get("question") or ""), "options": options})
 

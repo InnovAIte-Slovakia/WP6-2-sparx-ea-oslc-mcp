@@ -252,8 +252,8 @@ shows the size of the effect, not its spread.
 
 ## Unit tests
 
-`npm test`: **392 tests in 106 suites** for the server, and `uv run pytest` in `assistant/api`:
-**72 tests** for the assistant's API. All pass with no database, PCS or LLM, and CI runs both on
+`npm test`: **394 tests in 107 suites** for the server, and `uv run pytest` in `assistant/api`:
+**73 tests** for the assistant's API. All pass with no database, PCS or LLM, and CI runs both on
 every push. What each area covers is in [TEST-SCENARIOS.md](TEST-SCENARIOS.md#1-unit-tests).
 
 ## Known limitations

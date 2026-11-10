@@ -17,10 +17,10 @@ suites on every push and pull request (`.github/workflows/ci.yml`).
 ```bash
 npm ci
 npm run typecheck
-npm test                       # the MCP server: 392 tests
+npm test                       # the MCP server: 394 tests
 
 cd assistant/api
-uv run pytest -q               # the assistant's API: 72 tests
+uv run pytest -q               # the assistant's API: 73 tests
 ```
 
 | Area | Files | What is checked |

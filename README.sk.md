@@ -24,6 +24,8 @@ MCP server pre Sparx Enterprise Architect cez Pro Cloud Server (PCS) OSLC API. U
 - [Licencia](#licencia)
 
 Ďalšie dokumenty:
+[Používateľská príručka](docs/USER-GUIDE.sk.md) (asistent a MCP klient krok za krokom, so snímkami obrazovky) ·
+[Architektúra](docs/ARCHITECTURE.sk.md) (komponenty, moduly, toky, bezpečnosť) ·
 [Znalostná báza](docs/KNOWLEDGE-BASE.sk.md) (metodiky ArchiMate, TOGAF a C4, nahratie do Neo4j, vlastná metodika) ·
 [Nasadenie](docs/DEPLOYMENT.md) (pracovná stanica, Docker Compose, Kubernetes, zabezpečenie; anglicky) ·
 [Testovacie scenáre](docs/TEST-SCENARIOS.md) (unit testy, živé scenáre, P1 a P2; anglicky) ·
@@ -142,7 +144,7 @@ nahradenia servisným účtom.
 |---|---|
 | MCP tooly | 82 (53 zapnutých štandardne; toolsety `db`, `raw` a `rules` sa zapínajú explicitne) |
 | Zdrojový kód | asi 18 200 riadkov TypeScriptu (13 800 bez komentárov a prázdnych riadkov), z toho 3 000 v layout engine a 2 800 v znalostnej báze; asistent asi 2 000 (API v Pythone a UI v Reacte) |
-| Testy | 392 pre server a 72 pre asistenta, bežia bez databázy, PCS aj LLM |
+| Testy | 394 pre server a 73 pre asistenta, bežia bez databázy, PCS aj LLM |
 | Overené na | Sparx Pro Cloud Server 6.1.165 a 6.1.168 |
 | Overenie naživo | 16 typov diagramov a všetky tooly proti živému PCS; 18 chýb nájdených a opravených; asistent so znalostnou bázou metodiky a bez nej (P1, P2) — [docs/EVALUATION.sk.md](docs/EVALUATION.sk.md) |
 
@@ -191,8 +193,11 @@ AI Agent (Claude / GPT / ...)
   Sparx EA Pro Cloud Server
         │
         ▼
-  EA Model (MS SQL Server) ◄── voliteľne aj priamo cez mssql
+  EA Model (MS SQL Server) ◄── voliteľne aj priamo, cez most pyodbc
 ```
+
+Komponenty, moduly, znalostná báza, asistent a bezpečnosť podrobne:
+[docs/ARCHITECTURE.sk.md](docs/ARCHITECTURE.sk.md).
 
 Server primárne komunikuje **cez OSLC REST API** PCS. Priame SQL spojenie (`db` toolset) je voliteľné — aktivuje sa keď sú nastavené `EA_DB_SERVER` a `EA_DB_DATABASE`.
 
@@ -634,9 +639,12 @@ Druhá metodika teda ten istý katalóg zdieľa namiesto toho, aby ho opakovala.
 rules-seed/
   platform/      platform.json + rules.json      generované zo shapes — PUBLIKOVATEĽNÉ
   layout/        layout.json   + rules.json      naše — PUBLIKOVATEĽNÉ
+  assistant/     assistant.json + rules.json     prompty asistenta, texty servera — PUBLIKOVATEĽNÉ
   methodology/
     example/     methodology.json + rules.json   vzor — PUBLIKOVATEĽNÝ
     archimate/   methodology.json + rules.json   ArchiMate 3.1 (otvorený štandard) — PUBLIKOVATEĽNÝ
+    togaf/       methodology.json + rules.json   TOGAF 10 ADM, aplikovaný s ArchiMate — PUBLIKOVATEĽNÝ
+    c4/          methodology.json + rules.json   model C4 — PUBLIKOVATEĽNÝ
     <vlastná>/   …                               gitignorované
 ```
 

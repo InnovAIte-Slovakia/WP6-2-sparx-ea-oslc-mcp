@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The assistant showed one option button per character when the model sent its options as a string.
+  Buttons now come only from a list, and an option repeated in the list shows once.
+- A C4 system context, mostly people, was laid out as an actor catalogue: the people in a row, every
+  label crossing above the system. An actor catalogue now has no Components in it.
+- The container engine ignored the caller's `direction`: a diagram with Components asked for LR came
+  out top-down.
+
+### Documentation
+
+- [ARCHITECTURE](docs/ARCHITECTURE.md) (components, modules, flows, security model) and
+  [USER-GUIDE](docs/USER-GUIDE.md) (the assistant and an MCP client, with screenshots), in English and
+  Slovak.
+
 ## 0.5.0 — 2026-11-05
 
 ### Added

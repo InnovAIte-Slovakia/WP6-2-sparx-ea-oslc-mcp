@@ -35,7 +35,7 @@ import type { StepGuidance } from "./rules/index.js";
 import { ArtifactProfile, artifactProfiles, profileLayoutHints, resolveArtifactProfile } from "./layout/artifact-profile.js";
 import { enginePolicy, setEnginePolicy } from "./layout/engine-policy.js";
 import { applyExplicitMembership, deriveContainment, isContainerType, ownershipEdges, synthesiseContainment } from "./layout/containment.js";
-import { layoutHierarchical } from "./layout/elk-layout.js";
+import { elkDirectionOf, layoutHierarchical } from "./layout/elk-layout.js";
 import { buildGeometry, buildPath, buildStyle, edgeTowards, spreadEnds } from "./layout/connector-routing.js";
 import { scoreLayout } from "./layout/scorecard.js";
 import { layoutRows } from "./layout/rows-layout.js";
@@ -4263,7 +4263,7 @@ const toolDefinitions: ToolDefinition[] = [
                 const spacing = Math.round(baseSpacing * retryLadder[attempt]!);
                 const elk = await layoutHierarchical(nested, layoutEdges, {
                   rules,
-                  direction: hints.direction,
+                  direction: elkDirectionOf(directionOverride) ?? hints.direction,
                   nodeSpacing: spacing,
                   equalise: hints.equalise,
                   preserveElementSizes,
