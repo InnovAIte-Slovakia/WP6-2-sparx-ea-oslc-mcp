@@ -55,6 +55,9 @@ import { hasWriteChecks, writeProblems } from "./write-checks.js";
 import { beforeWriteNotice } from "./server-texts.js";
 import { renderDiagramPreview } from "./render/diagram-preview.js";
 import { GeometryInput, toColorRef, toEaGuid } from "./db-writes.js";
+import { currentRequestContext, NO_SESSION_MESSAGE } from "./request-context.js";
+import { attachSignedIn, sessionStore, signIn } from "./session-login.js";
+import { writeScopeDenial } from "./write-scope.js";
 
 interface ToolRuntimeState {
   preferredParentResourceIdentifier?: string;
@@ -187,8 +190,42 @@ export function withoutSessionSecrets(response: EaResponse): EaResponse {
   return { ...response, headers, data };
 }
 
+/**
+ * The ea_login result. The token stays in the server, except for a caller that signed in with its
+ * OWN credentials inside an isolated HTTP request (X-EA-Isolated / X-EA-Model / X-EA-Token):
+ * that request's token is discarded when the request ends, so the caller must hold
+ * it and send it back as X-EA-Token, and it already holds the password, which is worth more than
+ * the token. The service account's token (configured credentials) and every login over STDIO or a
+ * shared session are never returned.
+ */
+export function loginResultFor(
+  loginResult: { token: string | null; sessionCookie: string | null; strategy: string | null;
+    attempts: unknown[]; response: EaResponse | null },
+  ownCredentials: boolean,
+  isolated: boolean
+) {
+  const returnsToken = ownCredentials && isolated && !!loginResult.token;
+  return {
+    tokenReceived: Boolean(loginResult.token),
+    sessionCookieReceived: Boolean(loginResult.sessionCookie),
+    strategy: loginResult.strategy,
+    attempts: loginResult.attempts,
+    ...(returnsToken ? { token: loginResult.token } : {}),
+    // Otherwise whoever reads the result (the model, a chat log, the LLM gateway) could act as
+    // that user. A caller given its own token gets the raw response too: a client reads the
+    // token from it.
+    response: loginResult.response && (returnsToken ? loginResult.response : withoutSessionSecrets(loginResult.response))
+  };
+}
+
+/** SQL Server's words for a login or a permission it refused. */
+const SQL_DENIED = /Login failed for user|permission was denied|The (SELECT|INSERT|UPDATE|DELETE|EXECUTE) permission/i;
+
 function errorResult(toolName: string, error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
+  let message = error instanceof Error ? error.message : String(error);
+  if (SQL_DENIED.test(message) && currentRequestContext()?.user) {
+    message += " — your SQL Server login has no permission for this. Ask EA support to grant it.";
+  }
   return {
     content: [{ type: "text" as const, text: `${toolName} failed: ${message}` }],
     isError: true
@@ -608,6 +645,19 @@ function parseElementFromRDF(data: unknown): { title?: string; type?: string } {
   };
 }
 
+/**
+ * The resource a create echoes back, or null. The write has already happened, so a body that
+ * cannot be read must not turn it into a failure and invite a retry that writes twice; the raw
+ * body is returned beside it anyway.
+ */
+function echoedItem(response: EaResponse, config: ServerConfig) {
+  try {
+    return summarizeItemsFromResponse(response, config)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function extractCreatedIdentifierFromResponse(
   response: { headers: Record<string, string>; data: unknown },
   config: ServerConfig,
@@ -622,8 +672,12 @@ function extractCreatedIdentifierFromResponse(
     data: response.data
   };
 
+  // The write has already happened: a body that cannot be read must not turn it into a failure
+  // (and invite a retry that writes twice). The Location header below still names it.
+  let echoed: ReturnType<typeof summarizeItemsFromResponse> = [];
+  try { echoed = summarizeItemsFromResponse(responseLike, config); } catch { /* fall back to Location */ }
   const candidates: string[] = [];
-  for (const item of summarizeItemsFromResponse(responseLike, config)) {
+  for (const item of echoed) {
     if (item.guid) {
       candidates.push(item.guid);
     }
@@ -925,16 +979,20 @@ async function getDiagramObjectsForLayout(client: EaPcsClient, config: ServerCon
     headers: { Accept: 'application/rdf+xml' }
   });
 
-  const fromDoQuery = extractDiagramObjectsFromDoQuery(fallbackResponse.data).filter(item => /^el_/i.test(item.ElementID));
-  if (fromDoQuery.length > 0) {
-    return fromDoQuery;
-  }
+  // A PCS without /do/ answers it with an error page: that is "no answer here", go on to the
+  // database, rather than an unreadable response that should fail the call.
+  if (fallbackResponse.status < 400) {
+    const fromDoQuery = extractDiagramObjectsFromDoQuery(fallbackResponse.data).filter(item => /^el_/i.test(item.ElementID));
+    if (fromDoQuery.length > 0) {
+      return fromDoQuery;
+    }
 
-  const fromOslc = summarizeItemsFromResponse(fallbackResponse, config)
-    .map(toLegacyDiagramObject)
-    .filter(item => /^el_/i.test(String(item.ElementID)));
-  if (fromOslc.length > 0) {
-    return fromOslc;
+    const fromOslc = summarizeItemsFromResponse(fallbackResponse, config)
+      .map(toLegacyDiagramObject)
+      .filter(item => /^el_/i.test(String(item.ElementID)));
+    if (fromOslc.length > 0) {
+      return fromOslc;
+    }
   }
 
   // ── Last resort: read t_diagramobjects directly ──────────────────────────
@@ -1102,6 +1160,14 @@ async function getDiagramConnectorsForLayout(
 
   return connectors;
 }
+
+/** One relationship end as ea_db_set_connector_properties writes it. */
+const connectorEndSchema = z.object({
+  multiplicity: z.string().max(50).nullable().optional().describe("e.g. '1', '0..1', '0..*', '*'; null or '' clears it."),
+  role: z.string().max(255).nullable().optional().describe("Role name; null or '' clears it."),
+  aggregation: z.enum(["none", "shared", "composite"]).optional(),
+});
+
 const toolDefinitions: ToolDefinition[] = [
   {
     name: "ea_status",
@@ -1208,34 +1274,74 @@ const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: "ea_login",
-    description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns whether a token was received and the user's permissions; the token itself stays in the server.",
+    description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns whether a token was received and the user's permissions; the token itself stays in the server (an isolated HTTP request that signs in with its own username and password gets its own token back, to send as X-EA-Token).",
     toolset: "status",
     isWrite: false,
-    register(server, { client }) {
+    register(server, { client, config }) {
       server.registerTool(
         "ea_login",
         {
-          description: "Authenticates against EA Pro Cloud Server and stores the session token for subsequent requests. Call this once at the start of a session if EA_AUTO_LOGIN is false or if a previous token has expired (HTTP 401 response). Returns whether a token was received and the user's permissions; the token itself stays in the server.",
+          description: "Signs in to EA Pro Cloud Server. Over HTTP, with the user's own user name and password, it opens a session for that user and returns its sessionId: send it as X-EA-Session on every later call, and ea-mcp works in EA (and SQL Server) with that user's rights. The token itself never leaves the server. Without a user name and password it signs in the configured account (STDIO, or when sessions are not required).",
           inputSchema: {
-            username: z.string().optional().describe("OSLC username. Defaults to EA_PCS_USERNAME."),
-            password: z.string().optional().describe("OSLC password. Defaults to EA_PCS_PASSWORD.")
+            username: z.string().optional().describe("The user's EA user name. Defaults to EA_PCS_USERNAME where sessions are not required."),
+            password: z.string().optional().describe("The user's EA password."),
+            dbUsername: z.string().optional().describe("SQL Server login when it differs from DOMAIN\\username (db toolset only)."),
+            dbPassword: z.string().optional().describe("SQL Server password when it differs from the EA password (db toolset only).")
           }
         },
-        async ({ username, password }) => {
+        async ({ username, password, dbUsername, dbPassword }) => {
           try {
+            const ctx = currentRequestContext();
+            // An application signing a user in: a session for that user, the token kept here.
+            if (ctx?.clientId && username && password) {
+              const opened = await signIn({ client, config }, ctx, {
+                user: username, password, sqlUser: dbUsername, sqlPassword: dbPassword,
+              });
+              attachSignedIn(ctx, opened.session, opened.sessionId);
+              const session = {
+                sessionId: opened.sessionId,
+                expiresAt: new Date(opened.session.expiresAt).toISOString(),
+                user: opened.session.eaUser,
+                db: opened.db,
+                sendAs: "X-EA-Session",
+              };
+              // In sql-gated mode opened.login is the SERVICE account's — never hand that out.
+              if (config.requireSession || config.oslcAuth === "sql-gated") return textResult(session);
+              // Until every client has moved to sessions it also gets its own token, as eed7a64
+              // gave it: such a client still sends that token back as X-EA-Token.
+              return textResult({ ...session, ...loginResultFor(opened.login, true, true) });
+            }
+            if (ctx?.requireSession) {
+              throw new Error("Sign in with your own EA user name and password; the service account is not used here.");
+            }
             const loginResult = await client.login(username, password);
-            return textResult({
-              tokenReceived: Boolean(loginResult.token),
-              sessionCookieReceived: Boolean(loginResult.sessionCookie),
-              strategy: loginResult.strategy,
-              attempts: loginResult.attempts,
-              // The token stays in the server: whoever reads the result — the model, a chat log,
-              // the LLM gateway — could otherwise act as that user.
-              response: loginResult.response && withoutSessionSecrets(loginResult.response)
-            });
+            const ownCredentials = username !== undefined && password !== undefined;
+            return textResult(loginResultFor(loginResult, ownCredentials, !!currentRequestContext()?.isolated));
           } catch (error) {
             return errorResult("ea_login", error);
           }
+        }
+      );
+    }
+  },
+  {
+    name: "ea_logout",
+    description: "Ends the user's EA session (the X-EA-Session this request carries). Later calls with that session id are refused until the user signs in again with ea_login.",
+    toolset: "status",
+    isWrite: false,
+    register(server, { config }) {
+      server.registerTool(
+        "ea_logout",
+        { description: "End the user's EA session.", inputSchema: {} },
+        async () => {
+          const ctx = currentRequestContext();
+          if (!ctx?.sessionId) return textResult({ ended: false, note: "This request carries no X-EA-Session." });
+          const ended = sessionStore(config).delete(ctx.sessionId, ctx.clientId ?? "anonymous");
+          ctx.token = undefined;
+          ctx.user = undefined;
+          ctx.dbUser = undefined;
+          ctx.dbPassword = undefined;
+          return textResult({ ended });
         }
       );
     }
@@ -1918,7 +2024,7 @@ const toolDefinitions: ToolDefinition[] = [
             return textResult({
               url: response.url,
               status: response.status,
-              package: summarizeItemsFromResponse(response, config)[0] ?? null,
+              package: echoedItem(response, config),
               raw: response.data
             });
           } catch (error) {
@@ -2016,7 +2122,7 @@ const toolDefinitions: ToolDefinition[] = [
             return textResult({
               url: response.url,
               status: response.status,
-              element: summarizeItemsFromResponse(response, config)[0] ?? null,
+              element: echoedItem(response, config),
               ...createdAs(type),
               raw: response.data
             });
@@ -2142,7 +2248,7 @@ const toolDefinitions: ToolDefinition[] = [
             return textResult({
               url: response.url,
               status: response.status,
-              diagram: summarizeItemsFromResponse(response, config)[0] ?? null,
+              diagram: echoedItem(response, config),
               ...createdAs(type),
               raw: response.data
             });
@@ -2231,7 +2337,7 @@ const toolDefinitions: ToolDefinition[] = [
             return textResult({
               url: response.url,
               status: response.status,
-              item: summarizeItemsFromResponse(response, config)[0] ?? null,
+              item: echoedItem(response, config),
               raw: response.data
             });
           } catch (error) {
@@ -2349,7 +2455,7 @@ const toolDefinitions: ToolDefinition[] = [
               connector,
               ...createdAs(type),
               ...(lookupNote ? { connectorIdentity: lookupNote } : {}),
-              echoedSourceResource: summarizeItemsFromResponse(response, config)[0] ?? null,
+              echoedSourceResource: echoedItem(response, config),
               raw: response.data
             });
           } catch (error) {
@@ -3618,14 +3724,14 @@ const toolDefinitions: ToolDefinition[] = [
       server.registerTool(
         "ea_create_resource_allocation",
         {
-          description: "Assigns a person or role to a package or element with time and completion tracking. resourceName is required.",
+          description: "Assigns a person or role to a package or element with time and completion tracking. resourceName, role, startDate and endDate are required: PCS refuses an allocation without any of them (its identifier is element + role + name).",
           inputSchema: {
             creationFactoryPath: z.string().optional().describe("Optional override. Defaults to /{model}/oslc/am/cf/resourceallocation/."),
             resourceIdentifier: z.string().min(1).describe("Parent resource identifier (pk_... or el_...)."),
             resourceName: z.string().min(1).describe("Name of the allocated resource (person/role)."),
-            role: z.string().optional().describe("Role of the resource."),
-            startDate: z.string().optional().describe("Start date (ISO 8601, e.g. 2026-01-01)."),
-            endDate: z.string().optional().describe("End date (ISO 8601)."),
+            role: z.string().min(1).describe("Role of the resource, e.g. 'Business Analyst'. Required by PCS."),
+            startDate: z.string().min(1).describe("Start date (ISO 8601, e.g. 2026-01-01). Required by PCS."),
+            endDate: z.string().min(1).describe("End date (ISO 8601). Required by PCS."),
             percentageComplete: z.number().int().min(0).max(100).optional().describe("Percentage complete (0-100)."),
             expectedTime: z.number().optional().describe("Expected time in hours."),
             allocatedTime: z.number().optional().describe("Allocated time in hours."),
@@ -3637,7 +3743,7 @@ const toolDefinitions: ToolDefinition[] = [
           try {
             const token = userIdentifier ?? (await client.ensureToken());
             if (!token) throw new Error("Missing useridentifier token. Run ea_login first.");
-            const roleXml = role ? `\n    <ss:role>${xmlEscape(role)}</ss:role>` : "";
+            const roleXml = `\n    <ss:role>${xmlEscape(role)}</ss:role>`;
             const startXml = startDate ? `\n    <ss:startdate>${xmlEscape(startDate)}</ss:startdate>` : "";
             const endXml = endDate ? `\n    <ss:enddate>${xmlEscape(endDate)}</ss:enddate>` : "";
             const pctXml = percentageComplete !== undefined ? `\n    <ss:percentagecomplete>${percentageComplete}</ss:percentagecomplete>` : "";
@@ -3837,7 +3943,7 @@ const toolDefinitions: ToolDefinition[] = [
     name: "ea_raw_request",
     description: "Sends a completely custom HTTP request to any EA PCS endpoint. Use as last resort when no other tool covers the needed endpoint. You must set method, path, headers and body manually.",
     toolset: "raw",
-    isWrite: false,
+    isWrite: true,
     register(server, { client }) {
       server.registerTool(
         "ea_raw_request",
@@ -5110,7 +5216,10 @@ const toolDefinitions: ToolDefinition[] = [
         {
           description:
             "All relationships touching the given elements, with authoritative direction, type and SeqNo. " +
-            "Includes relationships not drawn on any diagram.",
+            "Includes relationships not drawn on any diagram. Each carries sourceEnd and targetEnd " +
+            "(multiplicity, role, aggregation none|shared|composite, navigable navigable|non-navigable|unspecified) " +
+            "and connectorDirection as EA stores it (\"Source -> Destination\", \"Bi-Directional\", \"Unspecified\"); " +
+            "`direction` is outgoing/incoming relative to the elements you passed. Any number of elements.",
           inputSchema: {
             elementIdentifiers: z
               .array(z.string().min(1))
@@ -5143,6 +5252,116 @@ const toolDefinitions: ToolDefinition[] = [
             });
           } catch (error) {
             return errorResult("ea_db_get_element_connectors", error);
+          } finally {
+            await client.close();
+          }
+        }
+      );
+    }
+  },
+  {
+    name: "ea_db_get_element_features",
+    description:
+      "Attributes, operations and enumeration values of many elements in one call, from the repository. " +
+      "Requires DB toolset (EA_DB_* env vars).",
+    toolset: "db" as ToolsetId,
+    isWrite: false,
+    register(server, { config, client: pcs }) {
+      server.registerTool(
+        "ea_db_get_element_features",
+        {
+          description:
+            "Attributes, operations and enumeration values of the given elements, read from t_attribute, " +
+            "t_attributetag, t_operation and t_operationparams. Per attribute: type, classifierGuid, stereotype, " +
+            "scope, lowerBound/upperBound, length/precision/scale, default, isStatic, isCollection, isOrdered, " +
+            "allowDuplicates, notes, position and tags. Per operation: stereotype, returnType and parameters. " +
+            "An Enumeration's values are its attributes. Values are raw: on a table, EA keeps a «column»'s NOT NULL " +
+            "in allowDuplicates and its keys as «PK»/«FK» operations whose parameters name the columns. " +
+            "ea_get_element_attributes (OSLC) gives only name, type, visibility and default.",
+          inputSchema: {
+            elementIdentifiers: z
+              .array(z.string().min(1))
+              .min(1)
+              .describe("Element identifiers, e.g. ['el_{GUID}']. Any number; read in batches."),
+            database: z.string().min(1).optional()
+              .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
+            password: z.string().min(1).optional()
+              .describe("DB password. If omitted, uses EA_DB_PASSWORD env var.")
+          }
+        },
+        async ({ elementIdentifiers, database, password }: any) => {
+          if (!config.db) {
+            return textResult({ ok: false, error: "DB not configured. Set EA_DB_SERVER." });
+          }
+          const client = dbClientFor(config, pcs, database, password);
+          if (!client) {
+            return textResult({ ok: false, error: "Database not specified. Provide 'database'." });
+          }
+          try {
+            const elements = await client.getElementFeatures(elementIdentifiers);
+            const found = new Set(elements.map(e => toEaGuid(e.elementGuid)));
+            const notFound = (elementIdentifiers as string[]).filter(g => !found.has(toEaGuid(g)));
+            return textResult({
+              database: database || config.db.database,
+              count: elements.length,
+              ...(notFound.length ? { notFound } : {}),
+              elements
+            });
+          } catch (error) {
+            return errorResult("ea_db_get_element_features", error);
+          } finally {
+            await client.close();
+          }
+        }
+      );
+    }
+  },
+  {
+    name: "ea_db_get_package_changes",
+    description:
+      "Whether a package subtree changed since it was last read: counts, newest modification date and a checksum. " +
+      "Requires DB toolset (EA_DB_* env vars).",
+    toolset: "db" as ToolsetId,
+    isWrite: false,
+    register(server, { config, client: pcs }) {
+      server.registerTool(
+        "ea_db_get_package_changes",
+        {
+          description:
+            "A cheap probe of a package and everything under it: elementCount, packageCount, diagramCount, " +
+            "connectorCount (relationships with an end in the subtree), attributeCount, lastModified (newest " +
+            "ModifiedDate of elements, packages and diagrams; ISO 8601 in the repository's local time) and a checksum " +
+            "that changes when anything in the subtree changes, deletions and relationship edits included. Keep " +
+            "lastModified and checksum from the last read; when either differs, the model changed. With `since` " +
+            "(pass a lastModified you kept) it also lists the elements modified after it, newest first. A changed or " +
+            "deleted relationship changes only the checksum: EA records no modification date for relationships.",
+          inputSchema: {
+            packageIdentifier: z.string().min(1)
+              .describe("pk_{GUID} of the package, or mr_{GUID} of a model root."),
+            since: z.string().min(1).optional()
+              .describe("e.g. 2026-11-10T08:27:36 — no zone, as lastModified comes back."),
+            database: z.string().min(1).optional()
+              .describe("Database name. Defaults to EA_DB_DATABASE, then to the active model."),
+            password: z.string().min(1).optional()
+              .describe("DB password. If omitted, uses EA_DB_PASSWORD env var.")
+          }
+        },
+        async ({ packageIdentifier, since, database, password }: any) => {
+          if (!config.db) {
+            return textResult({ ok: false, error: "DB not configured. Set EA_DB_SERVER." });
+          }
+          const client = dbClientFor(config, pcs, database, password);
+          if (!client) {
+            return textResult({ ok: false, error: "Database not specified. Provide 'database'." });
+          }
+          try {
+            const changes = await client.getPackageChanges(packageIdentifier, since);
+            if (!changes) {
+              return errorResult("ea_db_get_package_changes", `No package ${packageIdentifier} in this repository.`);
+            }
+            return textResult({ database: database || config.db.database, ...changes });
+          } catch (error) {
+            return errorResult("ea_db_get_package_changes", error);
           } finally {
             await client.close();
           }
@@ -5867,7 +6086,9 @@ const toolDefinitions: ToolDefinition[] = [
         server,
         "ea_db_set_connector_properties",
         {
-          description: "Connector type / SubType / Name / profile stereotype, one transaction.",
+          description:
+            "Connector type / SubType / Name / profile stereotype / end multiplicity, role and aggregation, one " +
+            "transaction. The ends take the shape ea_db_get_element_connectors returns; navigability is not written.",
           inputSchema: {
             connectorGuids: z.array(z.string().min(1)).optional().describe("con_{GUID} identifiers."),
             between: z.array(z.object({
@@ -5882,7 +6103,9 @@ const toolDefinitions: ToolDefinition[] = [
               connectorType: z.string().min(1).optional().describe("New EA connector type, e.g. 'Abstraction'."),
               subType: z.string().nullable().optional().describe("New SubType, e.g. 'Includes', 'Extends', 'Strong'; null or empty clears it."),
               stereotype: z.string().min(1).optional().describe("'Profile::Name' or a plain name, e.g. 'BPMN2.0::SequenceFlow', 'trace'."),
-              name: z.string().optional().describe("New Name label; empty string clears it.")
+              name: z.string().optional().describe("New Name label; empty string clears it."),
+              sourceEnd: connectorEndSchema.optional().describe("The source end's multiplicity, role, aggregation."),
+              targetEnd: connectorEndSchema.optional().describe("The target end's multiplicity, role, aggregation.")
             }).describe("What to change."),
             database: z.string().min(1).optional().describe("Database name. Defaults to the active model."),
             password: z.string().min(1).optional()
@@ -6014,12 +6237,54 @@ const toolDefinitions: ToolDefinition[] = [
   },
 
   {
+    name: "ea_db_get_use_case_scenarios",
+    description:
+      "Reads use cases' structured Scenarios (the Scenarios tab, t_objectscenarios) — Basic Path, Alternate and " +
+      "Exception paths in the order EA lists them, each with its steps in order: text, whether the actor or the " +
+      "system takes it, and the alternate/exception paths branching off it (extensions: the branching scenario's " +
+      "guid and where it rejoins). Reads back exactly what ea_db_set_use_case_scenarios writes. OSLC has no " +
+      "scenario support. Requires the db toolset.",
+    toolset: "db",
+    isWrite: false,
+    register(server, { config, client: pcs }) {
+      registerTool(
+        server,
+        "ea_db_get_use_case_scenarios",
+        {
+          description: "Structured scenarios and their steps of use cases, by GUID.",
+          inputSchema: {
+            elementGuids: z.array(z.string().min(1)).min(1).describe("Use case identifiers, el_{GUID}."),
+            database: z.string().min(1).optional().describe("Database name. Defaults to the active model."),
+            password: z.string().min(1).optional()
+          }
+        },
+        async ({ elementGuids, database, password }: any) => {
+          if (!config.db) return errorResult("ea_db_get_use_case_scenarios", "DB toolset not configured (EA_DB_*).");
+          const db = dbClientFor(config, pcs, database, password);
+          if (!db) return errorResult("ea_db_get_use_case_scenarios", "Database not specified.");
+          try {
+            const useCases = await db.getUseCaseScenarios(elementGuids);
+            const found = new Set(useCases.map(u => toEaGuid(u.elementGuid)));
+            const missing = (elementGuids as string[]).filter(g => !found.has(toEaGuid(g)));
+            return textResult({ count: useCases.length, useCases, ...(missing.length ? { notFound: missing } : {}) });
+          } catch (error) {
+            return errorResult("ea_db_get_use_case_scenarios", error);
+          } finally {
+            await db.close();
+          }
+        }
+      );
+    }
+  },
+
+  {
     name: "ea_db_get_elements",
     description:
       "Reads elements by GUID straight from the repository: name, type, stereotype, alias, package, the element " +
       "that OWNS it (ParentID — e.g. the Lane owning an activity, the process owning a sub-process), its " +
-      "classifier (e.g. the role a Lane represents) and whether it owns a child diagram. OSLC exposes none of " +
-      "the ownership fields. Requires the db toolset.",
+      "classifier (e.g. the role a Lane represents), whether it owns a child diagram, and created/modified " +
+      "(ISO 8601, repository local time), version and status. OSLC exposes none of the ownership fields. " +
+      "With includePackagePath, also the full package path from the model root. Requires the db toolset.",
     toolset: "db",
     isWrite: false,
     register(server, { config, client: pcs }) {
@@ -6030,16 +6295,18 @@ const toolDefinitions: ToolDefinition[] = [
           description: "Element facts incl. owner (ParentID), classifier, package, child diagram — by GUID.",
           inputSchema: {
             elementGuids: z.array(z.string().min(1)).min(1).describe("el_{GUID} identifiers."),
+            includePackagePath: z.boolean().default(false)
+              .describe("Also give each element its packagePath: the packages from the model root (mr_) down to its own (pk_). Off by default: it adds about as much as the rest of the element."),
             database: z.string().min(1).optional().describe("Database name. Defaults to the active model."),
             password: z.string().min(1).optional()
           }
         },
-        async ({ elementGuids, database, password }: any) => {
+        async ({ elementGuids, includePackagePath, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_get_elements", "DB toolset not configured (EA_DB_*).");
           const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_get_elements", "Database not specified.");
           try {
-            const elements = await db.getElements(elementGuids);
+            const elements = await db.getElements(elementGuids, { includePackagePath });
             const found = new Set(elements.map(e => toEaGuid(e.elementGuid)));
             const missing = (elementGuids as string[]).filter(g => !found.has(toEaGuid(g)));
             return textResult({ count: elements.length, elements, ...(missing.length ? { notFound: missing } : {}) });
@@ -6057,8 +6324,8 @@ const toolDefinitions: ToolDefinition[] = [
     name: "ea_db_find_elements",
     description:
       "Finds elements by package, type, stereotype and/or name pattern, straight from the repository — e.g. every " +
-      "«OC_Role» Class in the packages next to a process package (siblingsOfPackage). Returns the same facts as " +
-      "ea_db_get_elements. Requires the db toolset.",
+      "«OC_Role» Class in the packages next to a process package (siblingsOfPackage), or everything under a " +
+      "package (packageSubtree), page by page. Returns the same facts as ea_db_get_elements. Requires the db toolset.",
     toolset: "db",
     isWrite: false,
     register(server, { config, client: pcs }) {
@@ -6066,26 +6333,42 @@ const toolDefinitions: ToolDefinition[] = [
         server,
         "ea_db_find_elements",
         {
-          description: "Find elements by package / siblings-of-package / type / stereotype / name LIKE.",
+          description:
+            "Find elements by package / siblings-of-package / package subtree / type / stereotype / name LIKE. " +
+            "To read a whole model part, give packageSubtree and walk the pages: pass each answer's nextCursor as " +
+            "`after` until it is null. Without packageSubtree or after, the order is by package and name and a long " +
+            "result is only `truncated`.",
           inputSchema: {
             packageGuids: z.array(z.string().min(1)).optional().describe("pk_{GUID}s — elements directly in these packages."),
             siblingsOfPackage: z.string().min(1).optional()
               .describe("pk_{GUID} — search every package sharing its parent (itself included)."),
+            packageSubtree: z.string().min(1).optional()
+              .describe("pk_{GUID} or mr_{GUID} — elements in this package and every package under it, ordered for paging."),
+            after: z.number().int().min(0).optional()
+              .describe("The previous page's nextCursor. 0 starts paging a filter without packageSubtree."),
             objectType: z.string().min(1).optional().describe("t_object.Object_Type, e.g. 'Class', 'Activity', 'ActivityPartition'."),
             stereotype: z.string().min(1).optional().describe("Short stereotype name, e.g. 'OC_Role', 'Lane'."),
             nameLike: z.string().min(1).optional().describe("SQL LIKE pattern on the name, e.g. '03%Procesy'."),
             limit: z.number().int().min(1).max(5000).default(500),
+            includePackagePath: z.boolean().default(false)
+              .describe("Also give each element its packagePath: the packages from the model root (mr_) down to its own (pk_). Off by default: it adds about as much as the rest of the element."),
             database: z.string().min(1).optional().describe("Database name. Defaults to the active model."),
             password: z.string().min(1).optional()
           }
         },
-        async ({ packageGuids, siblingsOfPackage, objectType, stereotype, nameLike, limit, database, password }: any) => {
+        async ({ packageGuids, siblingsOfPackage, packageSubtree, after, objectType, stereotype, nameLike, limit, includePackagePath, database, password }: any) => {
           if (!config.db) return errorResult("ea_db_find_elements", "DB toolset not configured (EA_DB_*).");
           const db = dbClientFor(config, pcs, database, password);
           if (!db) return errorResult("ea_db_find_elements", "Database not specified.");
           try {
-            const r = await db.findElements({ packageGuids, siblingsOfPackage, objectType, stereotype, nameLike, limit });
-            return textResult({ count: r.elements.length, truncated: r.truncated, elements: r.elements });
+            const r = await db.findElements(
+              { packageGuids, siblingsOfPackage, packageSubtree, after, objectType, stereotype, nameLike, limit },
+              { includePackagePath });
+            return textResult({
+              count: r.elements.length, truncated: r.truncated,
+              ...(r.nextCursor !== undefined ? { nextCursor: r.nextCursor } : {}),
+              elements: r.elements,
+            });
           } catch (error) {
             return errorResult("ea_db_find_elements", error);
           } finally {
@@ -6370,17 +6653,119 @@ const toolDefinitions: ToolDefinition[] = [
  * The server as one tool definition registers on it: every tool it registers says whether it
  * changes the model (MCP readOnlyHint), from the definition's isWrite. A client that runs read
  * tools without asking — the bundled assistant — checks this rather than trusting its own list.
+ *
+ * A write tool also runs behind the write scope (write-scope.ts): the request's X-EA-Write-Scope,
+ * else EA_WRITE_SCOPE. Checked here, once, so no write tool can forget it.
  */
-function annotating(server: McpServer, definition: ToolDefinition): McpServer {
+function annotating(server: McpServer, definition: ToolDefinition, context: ToolRegistrationContext): McpServer {
   return new Proxy(server, {
     get(target, property) {
       const value = Reflect.get(target, property, target);
       if (property !== "registerTool") return typeof value === "function" ? value.bind(target) : value;
-      return (name: string, config: { annotations?: Record<string, unknown> }, callback: unknown) =>
+      return (name: string, config: { annotations?: Record<string, unknown>; inputSchema?: unknown }, callback: unknown) =>
         (target.registerTool as (...args: unknown[]) => unknown)(
-          name, { ...config, annotations: { readOnlyHint: !definition.isWrite, ...config.annotations } }, callback);
+          name, { ...config, annotations: { readOnlyHint: !definition.isWrite, ...config.annotations } },
+          sessionBound(name, definition.isWrite, definition.toolset,
+            definition.isWrite ? scoped(name, config.inputSchema !== undefined, callback as (...args: unknown[]) => unknown, context)
+              : callback as (...args: unknown[]) => unknown));
     },
   });
+}
+
+/**
+ * The tools a request may call before it has a session: signing in and out, the server's own
+ * status, and the methodology knowledge base, which holds nothing of any user's model.
+ */
+export const SESSIONLESS_TOOLS: ReadonlySet<string> = new Set([
+  "ea_login", "ea_logout", "ea_status", "ea_get_capabilities",
+  "ea_rules_guidance", "ea_rules_list", "ea_rules_get", "cache_stats",
+]);
+
+/**
+ * Every tool's callback: under EA_REQUIRE_SESSION a request without the user's session is refused
+ * before the tool runs (the service account is never its fallback), a read PCS refused with
+ * 401/403 is an error saying so, and the call goes to the audit log — who, which tool, outcome.
+ */
+function sessionBound(name: string, isWrite: boolean, toolset: string, callback: (...args: unknown[]) => unknown) {
+  return async (...callArgs: unknown[]) => {
+    const ctx = currentRequestContext();
+    if (ctx?.requireSession && !ctx.user && !SESSIONLESS_TOOLS.has(name)) {
+      ctx.audit?.({ tool: name, write: isWrite, ok: false });
+      return errorResult(name, ctx.sessionError ?? NO_SESSION_MESSAGE);
+    }
+    // sql-gated: OSLC runs through the service account, so it is allowed only within the user's SQL
+    // rights on this model. db tools run as the user (SQL enforces), the rules KB holds no model.
+    if (ctx?.oslcMode === "sql-gated" && ctx.user && !SESSIONLESS_TOOLS.has(name) && toolset !== "db" && toolset !== "rules") {
+      if (isWrite ? !ctx.oslcWrite : !ctx.oslcRead) {
+        ctx.audit?.({ tool: name, write: isWrite, ok: false });
+        return errorResult(name, `${name}: your SQL login on ${ctx.model ?? "this model"} is ${ctx.oslcRead ? "read-only" : "without access"}, so this ${isWrite ? "write" : "read"} is refused. Ask EA support for the rights you need.`);
+      }
+    }
+    let result = await callback(...callArgs);
+    if (!isWrite && ctx?.user) result = refusedByPcs(name, result, 401, [401, 403]);
+    ctx?.audit?.({ tool: name, write: isWrite, ok: !(result as { isError?: boolean } | undefined)?.isError });
+    return result;
+  };
+}
+
+/** A write tool's callback that first asks whether the write scope lets this call through. */
+function scoped(
+  name: string, takesArgs: boolean, callback: (...args: unknown[]) => unknown, { config, client }: ToolRegistrationContext,
+) {
+  return async (...callArgs: unknown[]) => {
+    const scope = currentRequestContext()?.writeScope ?? config.writeScope;
+    if (scope) {
+      const args = (takesArgs ? callArgs[0] : {}) as { database?: string; password?: string } | undefined;
+      const db = dbClientFor(config, client, args?.database, args?.password);
+      try {
+        const denial = await writeScopeDenial(name, args, scope, db);
+        if (denial) return errorResult(name, denial);
+      } catch (error) {
+        return errorResult(name, `the write scope could not be checked, so nothing was written: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        await db?.close();
+      }
+    }
+    return refusedByPcs(name, await callback(...callArgs));
+  };
+}
+
+/** The message of an OSLC error body (<oslc:message>), if there is one. */
+function oslcErrorMessage(raw: unknown): string | null {
+  const m = typeof raw === "string" ? /<oslc:message>([^<]*)<\/oslc:message>/i.exec(raw) : null;
+  return m?.[1]?.trim().replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&amp;/g, "&") || null;
+}
+
+/**
+ * A write PCS refused is a failure, not a success. Write tools hand PCS's answer back as
+ * { url, status, … }; with a 4xx/5xx there the call used to look successful — a relationship
+ * "deleted" with 400 was still in the model. ea_raw_request is left alone: whatever PCS answers is
+ * its result. Without `url` the status is not PCS's answer (e.g. a duplicate the tool tolerated).
+ */
+export function refusedByPcs(name: string, result: unknown, minStatus = 400, onlyStatuses?: number[]): unknown {
+  if (name === "ea_raw_request" || !result || typeof result !== "object") return result;
+  const r = result as { isError?: boolean; content?: Array<{ type: string; text?: string }> };
+  const text = r.isError ? undefined : r.content?.find(c => c.type === "text")?.text;
+  if (!text) return result;
+  let answer: { url?: unknown; status?: unknown; raw?: unknown; data?: unknown };
+  try { answer = JSON.parse(text); } catch { return result; }
+  if (!answer || typeof answer !== "object" || typeof answer.url !== "string" ||
+      typeof answer.status !== "number" || answer.status < minStatus ||
+      (onlyStatuses && !onlyStatuses.includes(answer.status))) return result;
+  const message = oslcErrorMessage(answer.raw ?? answer.data);
+  // For a user's own session, say whose problem it is: the account's rights, or a stale sign-in.
+  const hint = !currentRequestContext()?.user ? ""
+    : answer.status === 403 ? " Your EA account has no permission for this. Ask EA support to grant it."
+    : answer.status === 401 ? " Your EA sign-in was refused or has expired. Sign in again with ea_login."
+    : "";
+  return {
+    ...r,
+    isError: true,
+    content: [
+      { type: "text", text: `${name} failed: PCS refused it with HTTP ${answer.status}${message ? `: ${message}` : ""}.${hint}` },
+      ...(r.content ?? []),
+    ],
+  };
 }
 
 export function registerEnabledTools(
@@ -6402,7 +6787,7 @@ export function registerEnabledTools(
   });
 
   for (const definition of enabledDefinitions) {
-    definition.register(annotating(server, definition), runtimeContext);
+    definition.register(annotating(server, definition, runtimeContext), runtimeContext);
   }
 
   return {

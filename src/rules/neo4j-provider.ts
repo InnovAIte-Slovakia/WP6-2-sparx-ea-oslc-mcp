@@ -27,7 +27,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import neo4j, { Driver } from "neo4j-driver";
+import neo4j, { Driver, type ManagedTransaction } from "neo4j-driver";
 import { PlatformFacts, RuleDoc, RulesProvider } from "./types.js";
 import type { OslcApiSnapshot } from "../oslc-api.js";
 import {
@@ -157,11 +157,26 @@ export class Neo4jRulesProvider implements RulesProvider {
     this.opts.onLog?.(level, msg, extra);
   }
 
+  /**
+   * In a cluster an idle pooled connection can be dropped on the way without either end being
+   * told (a connection-tracking timeout); the next query on it failed with "Connection was closed
+   * by server" and the rules fell back to the offline snapshot. So a connection idle for more than
+   * 30 s is checked before it is handed out, none lives longer than 15 minutes, and every query
+   * runs in a managed transaction, which the driver retries on such a retriable error — for 5 s.
+   */
   private getDriver(): Driver {
     this.driver ??= neo4j.driver(
       this.opts.uri,
       neo4j.auth.basic(this.opts.username, this.opts.password),
-      { connectionAcquisitionTimeout: 10_000, maxConnectionPoolSize: 20 }
+      {
+        connectionAcquisitionTimeout: 10_000,
+        maxConnectionPoolSize: 20,
+        connectionLivenessCheckTimeout: 30_000,
+        maxConnectionLifetime: 15 * 60_000,
+        // The driver's default retries a failed transaction for 30 s; with Neo4j down that kept
+        // the start-up and every guidance call waiting before the offline snapshot took over.
+        maxTransactionRetryTime: 5_000,
+      }
     );
     return this.driver;
   }
@@ -176,7 +191,9 @@ export class Neo4jRulesProvider implements RulesProvider {
       defaultAccessMode: mode === "READ" ? neo4j.session.READ : neo4j.session.WRITE,
     });
     try {
-      const result = await session.run(cypher, params);
+      // Every statement here is idempotent (MATCH, MERGE, IF NOT EXISTS), so a retry is safe.
+      const work = (tx: ManagedTransaction) => tx.run(cypher, params);
+      const result = mode === "READ" ? await session.executeRead(work) : await session.executeWrite(work);
       return result.records.map(r => r.toObject() as T);
     } finally {
       await session.close();

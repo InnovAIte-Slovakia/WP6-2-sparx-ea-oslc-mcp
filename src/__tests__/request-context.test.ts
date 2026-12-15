@@ -20,6 +20,17 @@ describe("contextFromHeaders", () => {
     assert.deepEqual(contextFromHeaders(headers({ "x-ea-token": " t " })), { isolated: true, token: "t" });
     assert.deepEqual(contextFromHeaders(headers({ "x-ea-isolated": "TRUE" })), { isolated: true });
   });
+
+  it("reads X-EA-Write-Scope: spaces and empty entries dropped, a bad entry kept as an error", () => {
+    const P = "11111111-1111-1111-1111-111111111111", Q = "22222222-2222-2222-2222-22222222222a";
+    assert.deepEqual(contextFromHeaders(headers({ "x-ea-write-scope": ` pk_{${P}} ,, mr_${Q} ,` })),
+      { isolated: true, writeScope: { roots: [`{${P}}`, `{${Q.toUpperCase()}}`] } });
+    // An unreadable scope must not quietly mean "no scope": it refuses every write.
+    const bad = contextFromHeaders(headers({ "x-ea-write-scope": `pk_{${P}}, el_{${P}}, TO-BE` }));
+    assert.equal(bad.isolated, true);
+    assert.match(bad.writeScope!.error!, /el_\{.*\}, TO-BE is not a pk_\{GUID\} or mr_\{GUID\}/);
+    assert.deepEqual(contextFromHeaders(headers({ "x-ea-write-scope": "  " })), { isolated: false });
+  });
 });
 
 describe("EaPcsClient per-request isolation", () => {

@@ -125,6 +125,10 @@ Add the server to the client's configuration. For a local stdio server:
 
 For a shared HTTP server, and for the variables the db and rules toolsets need, see the
 [README](../README.md#mcp-client-configuration) and [DEPLOYMENT.md §7](DEPLOYMENT.md#7-connecting-a-client-over-http).
+When a shared server works under each user's own rights (`EA_REQUIRE_SESSION=true`), the client signs
+you in with your user name and password: either it calls `ea_login` and sends the session it gets
+back, or it sends `X-EA-User` / `X-EA-Password` with each call. See
+[User sessions](../README.md#user-sessions-ea_require_session).
 
 Then ask in plain language. For example:
 

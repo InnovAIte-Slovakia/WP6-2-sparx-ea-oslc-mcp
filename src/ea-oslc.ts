@@ -1,4 +1,4 @@
-import { XMLParser } from "fast-xml-parser";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 
 import { ServerConfig } from "./config.js";
 import { EaResponse } from "./ea-client.js";
@@ -46,12 +46,20 @@ export interface ServiceProviderSummary {
   creationFactories: ServiceProviderCreationFactorySummary[];
 }
 
+/**
+ * fast-xml-parser counts every entity it replaces, &lt; and &gt; included, against a limit of
+ * 1,000 per document and throws past it — and EA notes kept as HTML carry thousands. The limit is
+ * there against DTD entity expansion, which cannot happen here: a document with a DOCTYPE is
+ * refused before parsing (parseResponseDocument), so only XML's predefined entities are left and
+ * they only ever shorten the text.
+ */
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "",
   textNodeName: "#text",
   trimValues: true,
-  parseTagValue: false
+  parseTagValue: false,
+  processEntities: { enabled: true, maxTotalExpansions: Number.MAX_SAFE_INTEGER }
 });
 
 function asArray<T>(value: T | T[] | undefined | null): T[] {
@@ -333,6 +341,11 @@ function dedupeItems(items: EaItemSummary[]): EaItemSummary[] {
   return [...byIdentity.values(), ...anonymous];
 }
 
+/**
+ * A PCS response body as a parsed document; a body that is not markup comes back as it is.
+ * Markup that cannot be read is an error, never an empty result: the raw string used to come
+ * back instead, every reader then found no items in it, and a large model read as empty.
+ */
 export function parseResponseDocument(data: unknown): unknown {
   if (typeof data !== "string") {
     return data;
@@ -342,16 +355,32 @@ export function parseResponseDocument(data: unknown): unknown {
   if (!trimmed.startsWith("<")) {
     return data;
   }
-
+  if (/<!DOCTYPE|<!ENTITY/i.test(trimmed)) {
+    throw new Error("the response has a DOCTYPE or ENTITY declaration, which an OSLC response never has");
+  }
+  // The parser itself is lenient: a cut-off or broken document parses into a partial tree.
+  const valid = XMLValidator.validate(trimmed);
+  if (valid !== true) {
+    throw new Error(`the response is not readable XML: ${valid.err.msg} (line ${valid.err.line})`);
+  }
   try {
     return xmlParser.parse(trimmed);
-  } catch {
-    return data;
+  } catch (error) {
+    throw new Error(`the response is not readable XML: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** parseResponseDocument for a response, its HTTP status in the message when it fails. */
+function parseResponse(response: EaResponse): unknown {
+  try {
+    return parseResponseDocument(response.data);
+  } catch (error) {
+    throw new Error(`PCS response (HTTP ${response.status}) could not be read: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 export function summarizeItemsFromResponse(response: EaResponse, config: ServerConfig): EaItemSummary[] {
-  const parsed = parseResponseDocument(response.data);
+  const parsed = parseResponse(response);
   const items: EaItemSummary[] = [];
   collectItemNodes(parsed, items, config);
   return dedupeItems(items);
@@ -406,7 +435,7 @@ function normalizeTitle(
 }
 
 export function summarizeServiceProvider(response: EaResponse): ServiceProviderSummary {
-  const parsed = parseResponseDocument(response.data);
+  const parsed = parseResponse(response);
   const queryCapabilities: ServiceProviderSummary["queryCapabilities"] = [];
   const creationFactories: ServiceProviderSummary["creationFactories"] = [];
 

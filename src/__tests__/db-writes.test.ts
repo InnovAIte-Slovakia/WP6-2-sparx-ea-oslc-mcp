@@ -309,6 +309,20 @@ describe("connectorPropertyItems", () => {
     assert.throws(() => connectorPropertyItems([C], { connectorType: "Realization" }, {}, id), /not an EA connector type/);
     assert.throws(() => connectorPropertyItems([C], {}, {}, id), /Nothing to change/);
   });
+
+  it("writes the ends: multiplicity, role and aggregation, and clears them with null", () => {
+    const [item] = connectorPropertyItems([C], {
+      sourceEnd: { multiplicity: "1", role: " order ", aggregation: "composite" },
+      targetEnd: { multiplicity: "0..*", role: null, aggregation: "none" },
+    }, {}, id);
+    assert.equal(item!.statements[0]!.sql,
+      "UPDATE t_connector SET SourceCard = ?, SourceRole = ?, SourceIsAggregate = ?, DestCard = ?, DestRole = NULL, DestIsAggregate = ? WHERE ea_guid = ?");
+    assert.deepEqual(item!.statements[0]!.params, ["1", "order", 2, "0..*", 0, "{CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC}"]);
+    const [shared] = connectorPropertyItems([C], { targetEnd: { aggregation: "shared", multiplicity: "" } }, {}, id);
+    assert.match(shared!.statements[0]!.sql, /SET DestCard = NULL, DestIsAggregate = \? WHERE/);
+    assert.throws(() => connectorPropertyItems([C], { sourceEnd: { multiplicity: "x".repeat(51) } }, {}, id), /at most 50/);
+    assert.throws(() => connectorPropertyItems([C], { sourceEnd: { aggregation: "strong" as never } }, {}, id), /none, shared or composite/);
+  });
 });
 
 describe("diagramPropertyItems", () => {
@@ -347,6 +361,10 @@ describe("use-case scenarios", () => {
       '</path>');
   });
 
+  it("keeps line breaks and tabs in a step as character references", () => {
+    assert.match(scenarioXml([{ text: "Riadok 1\r\nRiadok\t2", actor: true }], () => "{X}"), /name="Riadok 1&#xD;&#xA;Riadok&#x9;2"/);
+  });
+
   it("deletes then inserts each scenario, counting the first insert", () => {
     const [item] = useCaseScenarioItems([{ elementGuid: UC, scenarios: [
       { name: "Basic Path", type: "Basic Path", steps: [{ text: "a", actor: true }] },
@@ -356,7 +374,9 @@ describe("use-case scenarios", () => {
     assert.match(item!.statements[0]!.sql, /^DELETE FROM t_objectscenarios WHERE Object_ID = \(SELECT/);
     assert.equal(item!.statements[1]!.counted, true);
     assert.equal(item!.statements[2]!.counted, undefined);
-    assert.deepEqual(item!.statements[2]!.params.slice(0, 3), ["Chyba", "Alternate", ""]);
+    // EValue keeps the order: EA lists by it, a million apart.
+    assert.deepEqual(item!.statements[1]!.params.slice(0, 4), ["Basic Path", "Basic Path", 0, ""]);
+    assert.deepEqual(item!.statements[2]!.params.slice(0, 4), ["Chyba", "Alternate", 1_000_000, ""]);
   });
 
   it("an empty list clears and is counted on the element itself; bad types are refused", () => {

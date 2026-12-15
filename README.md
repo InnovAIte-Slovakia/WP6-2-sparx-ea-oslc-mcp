@@ -141,13 +141,18 @@ other call in flight. Requests that carry `X-EA-Model`, `X-EA-Token` or `X-EA-Is
 their own context (via `AsyncLocalStorage`), and a rejected caller token is surfaced as 401 rather than
 silently replaced by the service account.
 
+Requests that should run as a named person go one step further: the application signs the user in with
+`ea_login`, receives an opaque session id and sends it back as `X-EA-Session`. PCS and SQL Server then see
+that user's rights, not the service account's; with `EA_REQUIRE_SESSION=true` nothing reaches EA without
+such a session ([User sessions](#user-sessions-ea_require_session)).
+
 ### In numbers
 
 | | |
 |---|---|
-| MCP tools | 82 (53 enabled by default; `db`, `raw` and `rules` toolsets opt-in) |
+| MCP tools | 86 in seven toolsets (54 enabled by default; `db`, `raw` and `rules` toolsets opt-in) |
 | Source | about 18,200 lines of TypeScript (13,800 without comments and blank lines), of which 3,000 in the layout engine and 2,800 in the knowledge base; the assistant about 2,000 (Python API and React UI) |
-| Tests | 394 for the server and 73 for the assistant, run without a database, a PCS or an LLM |
+| Tests | 455 for the server and 73 for the assistant, run without a database, a PCS or an LLM |
 | Verified against | Sparx Pro Cloud Server 6.1.165 and 6.1.168 |
 | Live evaluation | 16 diagram types and every tool against a live PCS; 18 defects found and fixed; the assistant with and without the methodology knowledge base (P1, P2) — [docs/EVALUATION.md](docs/EVALUATION.md) |
 
@@ -260,6 +265,12 @@ cp .env.example .env
 | `EA_PCS_USERNAME` | OSLC user name | `your-username` |
 | `EA_PCS_PASSWORD` | OSLC password | `your-password` |
 
+> **Put passwords containing `$` in single quotes** (`EA_PCS_PASSWORD='ab$cd'`). Bun — the runtime of
+> `npm start` and of the Docker image — reads `.env` itself and expands `$NAME` in unquoted and
+> double-quoted values, so `ab$cd` reaches the server as `ab` and the PCS login fails (422, then 401 on
+> every read). Node with `dotenv` does not do this, so the tests do not catch it. Variables injected from a
+> Kubernetes secret are not affected.
+
 ### Optional variables — OSLC
 
 | Variable | Default | Description |
@@ -267,6 +278,7 @@ cp .env.example .env
 | `EA_PCS_TOKEN` | — | Pre-existing OSLC token (skips login) |
 | `EA_AUTO_LOGIN` | `true` | Log in automatically before the first request |
 | `EA_READ_ONLY_MODE` | `false` | `true` = disables every write tool |
+| `EA_WRITE_SCOPE` | — | Default write scope: `pk_{GUID},…`. A write goes through only when what it changes lies in the subtree of one of these packages. A request with `X-EA-Write-Scope` follows its header. An unreadable value stops the start. Needs the `db` toolset. See [Request isolation](#request-isolation-several-clients-on-one-server). |
 | `EA_TOOLSETS` | `status,discovery,read,write` | Active toolsets. `all` also enables `raw` and `db`. |
 | `EA_REQUEST_TIMEOUT_MS` | `30000` | HTTP timeout in ms |
 | `EA_WEBEA_BASE_URL` | — | WebEA base URL for generating links |
@@ -275,6 +287,10 @@ cp .env.example .env
 | `HOST` | `127.0.0.1` | Bind address for the HTTP transport |
 | `PORT` | `3003` | Port for the HTTP transport |
 | `EA_MCP_AUTH_TOKEN` | — | Bearer token every `POST /mcp` must carry (at least 16 characters); without it any caller is accepted. See [Deployment, hardening](docs/DEPLOYMENT.md#6-hardening-a-shared-installation). |
+| `EA_MCP_CLIENTS` | — | Applications allowed to call `POST /mcp`, each with its own token: `assistant:<sha256 of its token>,chat:<sha256>`. The server keeps only the hashes. See [User sessions](#user-sessions-ea_require_session). |
+| `EA_REQUIRE_SESSION` | `false` | `true`: every call into EA must carry a user session (`X-EA-Session` or `X-EA-User`/`X-EA-Password`); the service account is never used for user calls. The bundled assistant does not sign users in yet — leave `false` for it. |
+| `EA_OSLC_AUTH` | `user` | How a session proves the user to PCS: `user` (the user's own EA password) or `sql-gated` (proved by a SQL Server login, OSLC through the service account within the user's SQL rights). See [User sessions](#user-sessions-ea_require_session). |
+| `EA_SESSION_TTL_MS` | `1800000` | Session lifetime without activity (at most 8 h in total) |
 | `EA_LOG_HTTP` | `false` | `true` = log every PCS request (method, URL with the token as `***`, status) |
 
 ### Optional variables — direct DB connection (`db` toolset)
@@ -448,11 +464,64 @@ A request becomes **isolated** when it carries any of these headers:
 | `X-EA-Model: DemoModel` | model for this request only |
 | `X-EA-Token: <oslc token>` | the caller's own OSLC token for this request only |
 | `X-EA-Isolated: true` | isolate without overriding anything |
+| `X-EA-Write-Scope: pk_{GUID},pk_{GUID}` | write only into the subtrees of these packages (e.g. a TO-BE model next to the customer's AS-IS) |
+| `X-EA-Session: <id>` | the user session returned by `ea_login` (see below) |
+| `X-EA-User` / `X-EA-Password` | sign in as this user (for a client that does not keep a session, e.g. a chat front end) |
+
+**Write scope.** With `X-EA-Write-Scope` (or `EA_WRITE_SCOPE`) the server checks every write first: it works
+out which package the tool writes into (element and attribute → the element's package, diagram → its
+package, connector → the source element's package, creation → the parent) and refuses the write when that
+package is not in the subtree of an allowed root. Placing an AS-IS element on a TO-BE diagram goes through,
+because only the diagram is written. When the target cannot be determined (unknown identifier, raw RDF in
+`ea_create_resource`, `ea_raw_request` with a method other than GET, no `db` toolset) the write is refused.
+An unreadable header refuses every write.
 
 In an isolated request `ea_set_model` and `ea_login` with explicit credentials change **only that request**,
 never the shared state. An isolated request without its own token uses the shared service-account token.
 When PCS rejects the caller's token (401), the server does **not** log in with the service account instead —
 it returns 401 so the caller logs in again (otherwise the identity would silently change).
+
+`X-EA-*` headers are not authentication — the server works with whoever sends them. Only a trusted client
+that proves itself with a bearer token (`EA_MCP_AUTH_TOKEN` or `EA_MCP_CLIENTS`) should send them.
+
+### User sessions (`EA_REQUIRE_SESSION`)
+
+The user signs in to EA themselves, in whichever application, and the server then works in PCS and SQL
+Server **with that user's rights**, not with a technical account. The flow is the same for every client:
+
+1. The application proves itself with its own bearer token (`EA_MCP_CLIENTS`).
+2. It calls `ea_login(username, password)` with what the user entered. The server signs in to PCS, also tries
+   a SQL login `DOMAIN\name` (`EA_DB_DOMAIN`) and returns **only** a `sessionId`. Neither the PCS token nor
+   the password leaves the server.
+3. Every later call sends `X-EA-Session: <sessionId>`. A session belongs to the application that created it,
+   lasts 30 minutes from the last activity (at most 8 h) and ends with `ea_logout`.
+4. A client that keeps no state (a chat front end with per-user variables) sends `X-EA-User`/`X-EA-Password`
+   instead; the server turns them into the same session and signs in only once.
+
+With `EA_REQUIRE_SESSION=true` a call without a session is refused by every tool except `ea_login`,
+`ea_logout`, `ea_status`, `ea_get_capabilities` and the methodology reads — no fallback to the service
+account, auto-login or `Trusted_Connection`. When the user lacks a right, the tool says so ("Your EA account
+has no permission for this. Ask EA support"); rights are granted by whoever administers EA. Repeated wrong
+passwords are slowed down so that a domain account is not locked out. Passwords and tokens appear neither in
+results nor in the log; an audit log records the application, the user, the tool and the outcome. Sessions
+live in process memory (a restart signs everyone out); several replicas would need a shared store.
+
+Migration: with `EA_REQUIRE_SESSION=false` sessions work alongside the earlier way (`X-EA-Token`, service
+account) — switch the clients over first, then turn the option on.
+
+**How the user proves themselves to PCS (`EA_OSLC_AUTH`).** Over OSLC, PCS accepts only a name and an EA
+password (no Windows SSO or OpenID), and most people do not know theirs because they sign in to the desktop
+client through Windows. Hence two modes:
+- `user` — the user sends their EA password and OSLC runs as them. Clean, but needs EA passwords.
+- `sql-gated` — **SQL Server proves** the identity (the domain password people do have). `ea_login` signs the
+  user in to SQL, derives the scope from their role on that model (read or write) and runs OSLC through the
+  service account **only within that scope and model** — never more than their own SQL login already allows.
+  No EA password. A stop-gap until PCS offers Windows or OpenID sign-in for OSLC; needs the `db` toolset.
+
+In `sql-gated` the DB tools run as the user (SQL enforces the rights), and an OSLC write through the service
+account is refused when the user has no SQL write access to the model. PCS records such writes under the
+service account; the real user is carried by the author field and the audit log. A session is bound to one
+model.
 
 ---
 
@@ -468,7 +537,8 @@ Tools are grouped into toolsets, selected through `EA_TOOLSETS`. The `raw` and `
 | `ea_get_capabilities` | What the server can and cannot do — OSLC natively + DB toolset state. Check before diagram operations. |
 | `ea_set_model` | Switches the active model. Use when `EA_PCS_MODEL` is not set. In an isolated request (`X-EA-*`, see [Request isolation](#request-isolation-several-clients-on-one-server)) it applies to that request only. |
 | `ea_build_webea_link` | Builds a clickable WebEA link for a package/element/diagram. |
-| `ea_login` | Logs in and obtains an OSLC token. Call when `EA_AUTO_LOGIN=false` or after the token expires (HTTP 401). |
+| `ea_login` | Logs in and obtains an OSLC token. Call when `EA_AUTO_LOGIN=false` or after the token expires (HTTP 401). From an application with its own client token it signs the user in and returns a session id instead (see [User sessions](#user-sessions-ea_require_session)). |
+| `ea_logout` | Ends the user session the request carries (`X-EA-Session`). |
 
 ### Discovery toolset
 
@@ -566,7 +636,7 @@ closest supported type and retype it with `ea_db_set_connector_properties`: `Dep
 | `ea_create_discussion` | `cf/discussion/` | Review comment. Requires: creator, status, priority. |
 | `ea_create_discussion_reply` | `cf/reply/` | Reply to an existing discussion. |
 | `ea_create_test` | `cf/test/` | Test record. Requires: testType, classType, status, runBy. |
-| `ea_create_resource_allocation` | `cf/resourceallocation/` | Allocation of a person/role to an element. |
+| `ea_create_resource_allocation` | `cf/resourceallocation/` | Allocation of a person/role to an element. Role, start and end are required; PCS refuses the allocation without them. |
 | `ea_create_maintenance_item` | `cf/maintenanceitem/` | Change/Defect/Issue/Task/Event/Decision/Document/Feature. |
 | `ea_create_project_management_item` | `cf/projectmanagementitem/` | Effort/Risk/Metric. |
 
@@ -583,9 +653,12 @@ Direct SQL operations — for things the OSLC API does not support. Every tool a
 | `ea_db_get_diagram_stats` | Object and link counts on a diagram by `dg_{GUID}`. |
 | `ea_db_get_diagram_objects` | Positions of all elements on a diagram (`t_diagramobjects`) + owner (`parentGuid`, `parentType` — e.g. the lane owning a step) and classifier (`classifierGuid`, `classifierName` — e.g. the role a lane represents). |
 | `ea_db_get_diagram_links` | Links drawn on a diagram (`t_diagramlinks`) with Geometry/Style/Path/SeqNo. |
-| `ea_db_get_element_connectors` | All connectors of elements with real direction, type, stereotype and SeqNo. |
-| `ea_db_get_elements` | Element facts by GUID: type, stereotype, alias, package, owner (`ParentID`), classifier, whether it owns a diagram. OSLC exposes none of the ownership. |
-| `ea_db_find_elements` | Search by packages / sibling packages (`siblingsOfPackage`) / type / stereotype / `nameLike`. |
+| `ea_db_get_element_connectors` | All connectors of elements with real direction, type, stereotype and SeqNo, with both ends (multiplicity, role, aggregation, navigability) and the direction EA records. Any number of elements (read in batches). |
+| `ea_db_get_element_features` | Attributes, operations and enumeration values of many elements at once: type, classifier, multiplicity, length, default value, `AllowDuplicates`, tags; operations with their stereotype (e.g. «PK»/«FK») and parameters. Values are raw; interpreting the data model is up to the caller. |
+| `ea_db_get_elements` | Element facts by GUID: type, stereotype, alias, package, owner (`ParentID`), classifier, whether it owns a diagram, created and modified dates, version, status. OSLC exposes none of the ownership. With `includePackagePath` also `packagePath`: the package path from the model root (`mr_`) to the element's package. |
+| `ea_db_get_package_changes` | Change probe for a package subtree: counts of elements, packages, diagrams, connectors and attributes, `lastModified` and a checksum that also catches deletions and connector changes. With `since` also the elements changed after that time. |
+| `ea_db_find_elements` | Search by packages / sibling packages (`siblingsOfPackage`) / package subtree (`packageSubtree`) / type / stereotype / `nameLike`. A subtree is read in pages: `after` = the previous page's `nextCursor`, ordered by `Object_ID`. `includePackagePath` as in `ea_db_get_elements`. |
+| `ea_db_get_use_case_scenarios` | Reads use case scenarios (`t_objectscenarios`) in EA's order: type, notes and steps in order (text, actor or system step, alternative branches `extensions`, other attributes raw). Reads exactly what `ea_db_set_use_case_scenarios` writes. |
 | `ea_db_render_diagram` | A schematic picture (PNG or SVG) of a diagram from the repository's geometry: frames, lanes, connector routes and labels as EA reads them. Read-only. |
 
 #### Writing
@@ -598,7 +671,7 @@ Direct SQL operations — for things the OSLC API does not support. Every tool a
 | `ea_db_style_diagram_objects` | Fill/border/font colour (`#RRGGBB` → EA COLORREF). `ObjectStyle` is merged, the DUID survives. One read + one write per call. |
 | `ea_db_draw_diagram_links` | Draws model connectors between elements on a diagram (no moves); elements without a DUID get one. Already drawn links are left alone (manual routing), `redraw=true` recomputes them. |
 | `ea_db_set_element_properties` | **Profile** stereotype that EA actually binds (`t_object.Stereotype` + `t_xref` FQName — OSLC stores it as plain text, so BPMN2.0/ArchiMate/EAREQ shapes would not render), owner (`ParentID`) and classifier. |
-| `ea_db_set_connector_properties` | Type (e.g. `Abstraction`), SubType (`Includes`/`Extends`/`Strong`), Name and profile stereotype (`BPMN2.0::SequenceFlow`) of connectors. Selection: `connectorGuids`, `between` (end pairs) or `amongElements` (+ `matchType`/`matchName`). |
+| `ea_db_set_connector_properties` | Type (e.g. `Abstraction`), SubType (`Includes`/`Extends`/`Strong`), Name, profile stereotype (`BPMN2.0::SequenceFlow`) and end multiplicity, role and aggregation of connectors. Selection: `connectorGuids`, `between` (end pairs) or `amongElements` (+ `matchType`/`matchName`). |
 | `ea_db_set_diagram_properties` | Diagram type and nesting under an element (composite child diagram — e.g. a BPMN diagram under a «BusinessProcess»); the diagram moves into the element's package. |
 | `ea_db_set_use_case_scenarios` | Use case scenarios into the Scenarios tab (`t_objectscenarios`): Basic Path / Alternate / Exception with actor and system steps. Replaces existing ones. |
 
@@ -744,7 +817,7 @@ The backend is chosen by configuration: `EA_RULES_NEO4J_URI` (preferred) → `EA
 | `ea_get_resource` | Raw GET on any OSLC resource path. |
 | `ea_create_resource` | Raw POST to a creation factory with a custom RDF body. |
 | `ea_update_resource` | Raw POST to the `pu/resource/` update endpoint. |
-| `ea_delete_resource` | DELETE on any resource. Irreversible. |
+| `ea_delete_resource` | DELETE on any resource. Irreversible. PCS cannot delete a connector over OSLC (HTTP 400); the tool then returns an error. |
 | `ea_raw_request` | Fully custom HTTP request. Last resort. |
 
 ---

@@ -138,13 +138,18 @@ volaniam v lete. Požiadavky s hlavičkou `X-EA-Model`, `X-EA-Token` alebo `X-EA
 vlastnom kontexte (cez `AsyncLocalStorage`) a odmietnutý token volajúceho sa vráti ako 401 namiesto tichého
 nahradenia servisným účtom.
 
+Požiadavky, ktoré majú bežať pod konkrétnym človekom, idú o krok ďalej: aplikácia prihlási používateľa cez
+`ea_login`, dostane nepriehľadné ID relácie a posiela ho späť v `X-EA-Session`. PCS aj SQL Server potom vidia
+práva tohto používateľa, nie servisného účtu; s `EA_REQUIRE_SESSION=true` sa bez takej relácie do EA nedostane
+nič ([Relácie používateľov](#relácie-používateľov-ea_require_session)).
+
 ### V číslach
 
 | | |
 |---|---|
-| MCP tooly | 82 (53 zapnutých štandardne; toolsety `db`, `raw` a `rules` sa zapínajú explicitne) |
+| MCP tooly | 86 v siedmich toolsetoch (54 zapnutých štandardne; toolsety `db`, `raw` a `rules` sa zapínajú explicitne) |
 | Zdrojový kód | asi 18 200 riadkov TypeScriptu (13 800 bez komentárov a prázdnych riadkov), z toho 3 000 v layout engine a 2 800 v znalostnej báze; asistent asi 2 000 (API v Pythone a UI v Reacte) |
-| Testy | 394 pre server a 73 pre asistenta, bežia bez databázy, PCS aj LLM |
+| Testy | 455 pre server a 73 pre asistenta, bežia bez databázy, PCS aj LLM |
 | Overené na | Sparx Pro Cloud Server 6.1.165 a 6.1.168 |
 | Overenie naživo | 16 typov diagramov a všetky tooly proti živému PCS; 18 chýb nájdených a opravených; asistent so znalostnou bázou metodiky a bez nej (P1, P2) — [docs/EVALUATION.sk.md](docs/EVALUATION.sk.md) |
 
@@ -256,6 +261,12 @@ cp .env.example .env
 | `EA_PCS_USERNAME` | OSLC používateľské meno | `your-username` |
 | `EA_PCS_PASSWORD` | OSLC heslo | `your-password` |
 
+> **Heslá s `$` patria do jednoduchých úvodzoviek** (`EA_PCS_PASSWORD='ab$cd'`). Bun — runtime
+> `npm start` aj Docker obrazu — načíta `.env` sám a v hodnotách bez úvodzoviek alebo v dvojitých
+> rozbalí `$MENO` ako premennú. Heslo `ab$cd` tak príde na server ako `ab` a PCS prihlásenie
+> odmietne (422, potom 401 na každom čítaní). Pod Node s `dotenv` sa to neprejaví, preto to
+> testy nezachytia. Premenných zo secretu v Kubernetes sa to netýka.
+
 ### Voliteľné premenné — OSLC
 
 | Premenná | Default | Popis |
@@ -263,6 +274,7 @@ cp .env.example .env
 | `EA_PCS_TOKEN` | — | Pre-existing OSLC token (preskočí login) |
 | `EA_AUTO_LOGIN` | `true` | Automatický login pred prvým requestom |
 | `EA_READ_ONLY_MODE` | `false` | `true` = vypne všetky write tooly |
+| `EA_WRITE_SCOPE` | — | Predvolený rozsah zápisu: `pk_{GUID},…`. Zápis prejde, len keď to, čo mení, leží v podstrome niektorého z týchto balíkov. Požiadavku s `X-EA-Write-Scope` riadi jej hlavička. Nečitateľná hodnota zastaví štart. Potrebuje `db` toolset. Viď [Izolácia požiadaviek](#izolácia-požiadaviek-viac-klientov-na-jednom-serveri). |
 | `EA_TOOLSETS` | `status,discovery,read,write` | Aktívne toolsety. `all` zapne aj `raw` a `db`. |
 | `EA_REQUEST_TIMEOUT_MS` | `30000` | HTTP timeout v ms |
 | `EA_WEBEA_BASE_URL` | — | Base URL WebEA pre generovanie odkazov |
@@ -271,6 +283,10 @@ cp .env.example .env
 | `HOST` | `127.0.0.1` | Bind adresa pre HTTP transport |
 | `PORT` | `3003` | Port pre HTTP transport |
 | `EA_MCP_AUTH_TOKEN` | — | Bearer token, ktorý musí niesť každý `POST /mcp` (aspoň 16 znakov); bez neho server prijme každého. Viď [Nasadenie, zabezpečenie](docs/DEPLOYMENT.md#6-hardening-a-shared-installation). |
+| `EA_MCP_CLIENTS` | — | Aplikácie, ktoré smú volať `POST /mcp`, každá s vlastným tokenom: `assistant:<sha256 jeho tokenu>,chat:<sha256>`. Server drží len hashe. Viď [Relácie používateľov](#relácie-používateľov-ea_require_session). |
+| `EA_REQUIRE_SESSION` | `false` | `true`: každé volanie do EA musí niesť reláciu používateľa (`X-EA-Session` alebo `X-EA-User`/`X-EA-Password`); servisný účet sa pre používateľské volania nepoužije nikdy. Priložený asistent zatiaľ používateľov neprihlasuje — preň nechať `false`. |
+| `EA_OSLC_AUTH` | `user` | Ako relácia preukáže používateľa voči PCS: `user` (vlastné EA heslo používateľa) alebo `sql-gated` (preukáže ho SQL Server prihlásenie, OSLC cez servisný účet v rámci SQL práv používateľa). Viď [Relácie používateľov](#relácie-používateľov-ea_require_session). |
+| `EA_SESSION_TTL_MS` | `1800000` | Platnosť relácie bez aktivity (najviac 8 h celkovo) |
 | `EA_LOG_HTTP` | `false` | `true` = loguje každú požiadavku na PCS (metóda, URL s tokenom ako `***`, status) |
 
 ### Voliteľné premenné — priame DB spojenie (`db` toolset)
@@ -427,11 +443,61 @@ Požiadavka sa stane **izolovanou**, keď nesie niektorú z hlavičiek:
 | `X-EA-Model: DemoModel` | model len pre túto požiadavku |
 | `X-EA-Token: <oslc token>` | vlastný OSLC token volajúceho len pre túto požiadavku |
 | `X-EA-Isolated: true` | izolovať bez prepísania čohokoľvek |
+| `X-EA-Write-Scope: pk_{GUID},pk_{GUID}` | zapisovať len do podstromov týchto balíkov (napr. TO-BE model vedľa AS-IS zákazníka) |
+| `X-EA-Session: <id>` | relácia používateľa z `ea_login` (viď nižšie) |
+| `X-EA-User` / `X-EA-Password` | prihlásiť sa ako tento používateľ (klient, ktorý nedrží reláciu, napr. chatovací front end) |
+
+**Rozsah zápisu.** S `X-EA-Write-Scope` (alebo `EA_WRITE_SCOPE`) server každý zápis najprv overí: z čoho
+nástroj zapisuje, určí balík (prvok a atribút → balík prvku, diagram → jeho balík, väzba → balík zdrojového
+prvku, vytvorenie → rodič) a zápis odmietne, ak balík neleží v podstrome niektorého povoleného koreňa.
+Umiestnenie prvku z AS-IS na diagram v TO-BE prejde, lebo zapisuje len diagram. Keď sa cieľ určiť nedá
+(neznámy identifikátor, surové RDF v `ea_create_resource`, `ea_raw_request` inou metódou než GET, chýbajúci
+`db` toolset), zápis sa odmietne. Nečitateľná hlavička odmietne každý zápis.
 
 V izolovanej požiadavke `ea_set_model` a `ea_login` s explicitnými údajmi menia **len tú požiadavku**,
 nikdy zdieľaný stav. Izolovaná požiadavka bez vlastného tokenu použije zdieľaný token servisného účtu.
 Keď PCS odmietne token volajúceho (401), server sa **neprihlási** servisným účtom namiesto neho — vráti 401,
 aby sa volajúci prihlásil znova (inak by sa potichu vymenila identita).
+
+Hlavičky `X-EA-*` nie sú autentifikácia — kto ich pošle, s tým server pracuje. Smie ich posielať iba
+dôveryhodný klient, ktorý sa preukáže bearer tokenom (`EA_MCP_AUTH_TOKEN` alebo `EA_MCP_CLIENTS`).
+
+### Relácie používateľov (`EA_REQUIRE_SESSION`)
+
+Používateľ sa do EA prihlási sám, v ktorejkoľvek aplikácii, a server potom pracuje v PCS aj v SQL Serveri
+**s jeho právami**, nie s technickým účtom. Postup je pre každého klienta rovnaký:
+
+1. Aplikácia sa preukáže vlastným bearer tokenom (`EA_MCP_CLIENTS`).
+2. Zavolá `ea_login(username, password)` s údajmi, ktoré zadal používateľ. Server sa prihlási do PCS, skúsi aj
+   SQL prihlásenie `DOMÉNA\meno` (`EA_DB_DOMAIN`) a vráti **len** `sessionId`. Token PCS ani heslo zo servera
+   neodchádzajú.
+3. Každé ďalšie volanie pošle `X-EA-Session: <sessionId>`. Relácia patrí aplikácii, ktorá ju založila,
+   platí 30 minút od poslednej aktivity (najviac 8 h); `ea_logout` ju ukončí.
+4. Klient, ktorý nedrží stav (chatovací front end s premennými pre každého používateľa), posiela
+   `X-EA-User`/`X-EA-Password`; server z nich spraví tú istú reláciu a prihlási sa len raz.
+
+S `EA_REQUIRE_SESSION=true` volanie bez relácie odmietne každý nástroj okrem `ea_login`, `ea_logout`,
+`ea_status`, `ea_get_capabilities` a čítania metodiky — bez náhradného servisného účtu, auto-loginu
+či `Trusted_Connection`. Keď používateľ nemá na niečo práva, nástroj to povie („Your EA account has no
+permission for this. Ask EA support“); práva prideľuje správca EA. Opakované zlé heslá sa pribrzďujú, aby sa
+doménový účet nezamkol. Heslá ani tokeny nie sú vo výsledkoch ani v logu; audit log zapíše aplikáciu,
+používateľa, nástroj a výsledok. Relácie sú v pamäti procesu (reštart = odhlásenie všetkých); pri viacerých
+replikách treba spoločné úložisko.
+
+Prechod: s `EA_REQUIRE_SESSION=false` relácie fungujú popri doterajšom spôsobe (`X-EA-Token`, servisný účet)
+— klienti sa prepnú a potom sa voľba zapne.
+
+**Ako sa používateľ preukáže PCS (`EA_OSLC_AUTH`).** PCS cez OSLC prijíma len meno a EA heslo (nie Windows
+SSO ani OpenID), a to väčšina ľudí nepozná (do desktopového klienta sa hlásia cez Windows). Preto dva režimy:
+- `user` — používateľ pošle svoje EA heslo, OSLC beží pod ním. Čisté, ale potrebuje EA heslá.
+- `sql-gated` — totožnosť **preukáže SQL Server** (doménové heslo, ktoré ľudia majú). `ea_login` prihlási
+  používateľa do SQL, z jeho roly na danom modeli (čítanie/zápis) určí rozsah a OSLC spustí cez servisný
+  účet **len v rámci tohto rozsahu a modelu** — teda nikdy viac, než mu už dáva jeho SQL login. Žiadne EA
+  heslo. Dočasné riešenie, kým PCS neponúkne Windows/OpenID prihlásenie pre OSLC; potrebuje `db` toolset.
+
+V `sql-gated` DB nástroje bežia pod používateľom (práva vynucuje SQL) a OSLC zápis pod servisným účtom sa
+odmietne, ak používateľ nemá na modeli SQL zápis. PCS takéto zápisy eviduje pod servisným účtom; skutočného
+používateľa nesie pole autora a audit log. Relácia je viazaná na jeden model.
 
 ---
 
@@ -447,7 +513,8 @@ Server poskytuje tooly rozdelené do 6 toolsetov. Aktívne toolsety sa konfiguru
 | `ea_get_capabilities` | Čo server vie a nevie — OSLC natívne + stav DB toolsetu. Skontroluj pred operáciami s diagramami. |
 | `ea_set_model` | Prepne aktívny model. Použi keď `EA_PCS_MODEL` nie je nastavený v env. V izolovanej požiadavke (`X-EA-*`, pozri [Izolácia požiadaviek](#izolácia-požiadaviek-viac-klientov-na-jednom-serveri)) platí len pre ňu. |
 | `ea_build_webea_link` | Vygeneruje klikateľný WebEA odkaz pre package/element/diagram. |
-| `ea_login` | Prihlásenie a získanie OSLC tokenu. Volaj keď `EA_AUTO_LOGIN=false` alebo po expirácii tokenu (HTTP 401). |
+| `ea_login` | Prihlásenie a získanie OSLC tokenu. Volaj keď `EA_AUTO_LOGIN=false` alebo po expirácii tokenu (HTTP 401). Z aplikácie s vlastným klientskym tokenom prihlási používateľa a vráti namiesto toho ID relácie (viď [Relácie používateľov](#relácie-používateľov-ea_require_session)). |
+| `ea_logout` | Ukončí reláciu používateľa, ktorú požiadavka nesie (`X-EA-Session`). |
 
 ### Discovery toolset
 
@@ -545,7 +612,7 @@ najbližší podporovaný typ a pretypuj ho cez `ea_db_set_connector_properties`
 | `ea_create_discussion` | `cf/discussion/` | Review komentár. Vyžaduje: creator, status, priority. |
 | `ea_create_discussion_reply` | `cf/reply/` | Odpoveď na existujúcu diskusiu. |
 | `ea_create_test` | `cf/test/` | Testovací záznam. Vyžaduje: testType, classType, status, runBy. |
-| `ea_create_resource_allocation` | `cf/resourceallocation/` | Alokácia osoby/roly na element. |
+| `ea_create_resource_allocation` | `cf/resourceallocation/` | Alokácia osoby/roly na element. Rola, začiatok a koniec sú povinné, bez nich ju PCS odmietne. |
 | `ea_create_maintenance_item` | `cf/maintenanceitem/` | Change/Defect/Issue/Task/Event/Decision/Document/Feature. |
 | `ea_create_project_management_item` | `cf/projectmanagementitem/` | Effort/Risk/Metric. |
 
@@ -562,9 +629,12 @@ Priame SQL operácie — pre veci ktoré OSLC API nepodporuje. Všetky tooly adr
 | `ea_db_get_diagram_stats` | Počet objektov a liniek na diagrame podľa `dg_{GUID}`. |
 | `ea_db_get_diagram_objects` | Pozície všetkých elementov na diagrame (`t_diagramobjects`) + vlastník (`parentGuid`, `parentType` — napr. lane, ktorá vlastní krok) a classifier (`classifierGuid`, `classifierName` — napr. rola, ktorú lane reprezentuje). |
 | `ea_db_get_diagram_links` | Spojnice nakreslené na diagrame (`t_diagramlinks`) s Geometry/Style/Path/SeqNo. |
-| `ea_db_get_element_connectors` | Všetky väzby prvkov so skutočným smerom, typom, stereotypom a SeqNo. |
-| `ea_db_get_elements` | Fakty o prvkoch podľa GUID: typ, stereotyp, alias, balík, vlastník (`ParentID`), classifier, či vlastní diagram. OSLC nič z vlastníctva nevystavuje. |
-| `ea_db_find_elements` | Hľadanie podľa balíkov / súrodeneckých balíkov (`siblingsOfPackage`) / typu / stereotypu / `nameLike`. |
+| `ea_db_get_element_connectors` | Všetky väzby prvkov so skutočným smerom, typom, stereotypom a SeqNo, s oboma koncami (násobnosť, rola, agregácia, navigovateľnosť) a smerom väzby z EA. Ľubovoľný počet prvkov (číta po dávkach). |
+| `ea_db_get_element_features` | Atribúty, operácie a hodnoty enumerácií mnohých prvkov naraz: typ, classifier, násobnosť, dĺžka, predvolená hodnota, `AllowDuplicates`, tagy; operácie so stereotypom (napr. «PK»/«FK») a parametrami. Hodnoty sú surové, výklad dátového modelu je na volajúcom. |
+| `ea_db_get_elements` | Fakty o prvkoch podľa GUID: typ, stereotyp, alias, balík, vlastník (`ParentID`), classifier, či vlastní diagram, dátum vytvorenia a zmeny, verzia, stav. OSLC nič z vlastníctva nevystavuje. S `includePackagePath` aj `packagePath`: cesta balíkov od koreňa modelu (`mr_`) po balík prvku. |
+| `ea_db_get_package_changes` | Sonda zmien podstromu balíka: počty prvkov, balíkov, diagramov, väzieb a atribútov, `lastModified` a kontrolný súčet, ktorý zachytí aj zmazanie a zmenu väzby. S `since` aj zoznam prvkov zmenených po danom čase. |
+| `ea_db_find_elements` | Hľadanie podľa balíkov / súrodeneckých balíkov (`siblingsOfPackage`) / podstromu balíka (`packageSubtree`) / typu / stereotypu / `nameLike`. Podstrom sa číta po stranách: `after` = `nextCursor` predchádzajúcej strany, poradie podľa `Object_ID`. `includePackagePath` ako pri `ea_db_get_elements`. |
+| `ea_db_get_use_case_scenarios` | Čítanie scenárov use cases (`t_objectscenarios`) v poradí ako v EA: typ, poznámky a kroky v poradí (text, krok aktéra alebo systému, odbočky alternatív `extensions`, ostatné atribúty surovo). Prečíta presne to, čo zapíše `ea_db_set_use_case_scenarios`. |
 | `ea_db_render_diagram` | Schematický obrázok (PNG alebo SVG) diagramu z geometrie v repozitári: rámce, dráhy, trasy väzieb a popisy tak, ako ich číta EA. Iba na čítanie. |
 
 #### Zápis
@@ -577,7 +647,7 @@ Priame SQL operácie — pre veci ktoré OSLC API nepodporuje. Všetky tooly adr
 | `ea_db_style_diagram_objects` | Farba výplne/orámovania/písma (`#RRGGBB` → EA COLORREF). `ObjectStyle` sa zlúči, DUID prežije. Jedno čítanie + jeden zápis na celé volanie. |
 | `ea_db_draw_diagram_links` | Nakreslí modelové väzby medzi prvkami na diagrame (bez presunu); prvkom bez DUID ho doplní. Už nakreslené spojnice nechá (ručné routovanie), `redraw=true` ich prepočíta. |
 | `ea_db_set_element_properties` | **Profilový** stereotyp, ktorý EA naozaj naviaže (`t_object.Stereotype` + `t_xref` FQName — OSLC ho uloží len ako text, takže BPMN2.0/ArchiMate/EAREQ tvary sa nezobrazia), vlastník (`ParentID`) a classifier. |
-| `ea_db_set_connector_properties` | Typ (napr. `Abstraction`), SubType (`Includes`/`Extends`/`Strong`), Name a profilový stereotyp (`BPMN2.0::SequenceFlow`) väzieb. Výber: `connectorGuids`, `between` (dvojice koncov) alebo `amongElements` (+ `matchType`/`matchName`). |
+| `ea_db_set_connector_properties` | Typ (napr. `Abstraction`), SubType (`Includes`/`Extends`/`Strong`), Name, profilový stereotyp (`BPMN2.0::SequenceFlow`) a násobnosť, rolu a agregáciu koncov väzieb. Výber: `connectorGuids`, `between` (dvojice koncov) alebo `amongElements` (+ `matchType`/`matchName`). |
 | `ea_db_set_diagram_properties` | Typ diagramu a vnorenie pod prvok (composite child diagram — napr. BPMN diagram pod «BusinessProcess»); diagram sa presunie do balíka prvku. |
 | `ea_db_set_use_case_scenarios` | Scenáre use case do záložky Scenarios (`t_objectscenarios`): Basic Path / Alternate / Exception s krokmi aktéra a systému. Nahradí existujúce. |
 
@@ -723,7 +793,7 @@ Backend sa volí konfiguráciou: `EA_RULES_NEO4J_URI` (preferované) → `EA_RUL
 | `ea_get_resource` | Raw GET na ľubovoľný OSLC resource path. |
 | `ea_create_resource` | Raw POST na creation factory s vlastným RDF telom. |
 | `ea_update_resource` | Raw POST na `pu/resource/` update endpoint. |
-| `ea_delete_resource` | DELETE na ľubovoľný resource. Nevratné. |
+| `ea_delete_resource` | DELETE na ľubovoľný resource. Nevratné. Väzbu PCS cez OSLC zmazať nevie (HTTP 400), nástroj vtedy vráti chybu. |
 | `ea_raw_request` | Úplne vlastný HTTP request. Posledná možnosť. |
 
 ---

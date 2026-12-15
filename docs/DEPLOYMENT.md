@@ -189,13 +189,18 @@ It writes only `EaMcp*` nodes and can be run again. To load from the Cypher file
   proxy timeouts for slow layouts. Leave it out when the only clients run in the cluster.
 - `k8s/hpa.yaml` scales from 1 to 5 replicas on CPU. Every request is independent (stateless
   JSON responses; model and token per request through `X-EA-*` headers), so replicas need no
-  shared state. Only the layout cache is kept per pod.
+  shared state. Only the layout cache is kept per pod. User sessions (`ea_login` → `X-EA-Session`) are the
+  exception: they live in the memory of the pod that created them, so with sessions run one replica (or
+  sticky routing) until a shared session store exists.
 
 ## 6. Hardening a shared installation
 
 | Measure | How |
 |---|---|
 | Only known clients may call `/mcp` | set `EA_MCP_AUTH_TOKEN`; clients send `Authorization: Bearer <token>`. Switch it on together with the clients, otherwise they get 401. Without it ea-mcp warns at start-up when it listens beyond loopback. |
+| Each application with its own token | `EA_MCP_CLIENTS=assistant:<sha256>,chat:<sha256>` instead of one shared token; the server keeps only hashes, and a session belongs to the application that created it |
+| EA work under the user's own rights | `EA_REQUIRE_SESSION=true`: every call into EA needs a user session (`ea_login` → `X-EA-Session`, or `X-EA-User`/`X-EA-Password`); the service account is never used for users. `EA_OSLC_AUTH=sql-gated` proves the user through a SQL Server login when people have no EA password. The bundled assistant does not sign users in yet, so keep `false` for it. |
+| Writes only where they belong | `EA_WRITE_SCOPE` (or `X-EA-Write-Scope` per request) limits writes to chosen package subtrees |
 | Only known pods may reach the port | a NetworkPolicy, see below |
 | `X-EA-*` headers come from a trusted client | they choose the model and the PCS token per request; they are not authentication |
 | No secrets in logs | keep `EA_LOG_HTTP=false`; even when on, the token in a URL is logged as `***` |
@@ -248,7 +253,8 @@ spec:
 ```
 
 An application that serves several users on one ea-mcp sends `X-EA-Model` and, to act as the
-user, `X-EA-Token` with that user's own PCS token. See "Request isolation" in the README.
+user, either signs the user in with `ea_login` and sends the returned `X-EA-Session`, or sends
+`X-EA-Token` with that user's own PCS token. See "Request isolation" and "User sessions" in the README.
 
 ## 8. Checking the installation
 

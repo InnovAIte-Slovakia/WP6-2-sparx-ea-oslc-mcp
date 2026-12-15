@@ -83,7 +83,8 @@ export class EaPcsClient {
    */
   private scope(): RequestContext | undefined {
     const ctx = currentRequestContext();
-    return ctx?.isolated ? ctx : undefined;
+    // A request that must carry a session is always its own: it never reads the shared token.
+    return ctx?.isolated || ctx?.requireSession ? ctx : undefined;
   }
 
   getModelName(): string | undefined {
@@ -103,9 +104,15 @@ export class EaPcsClient {
     else this.modelName = undefined;
   }
 
-  /** The caller's own token in an isolated request, else the shared (service-account) one. */
+  /**
+   * The caller's own token in an isolated request, else the shared (service-account) one. A
+   * request that must carry a session (EA_REQUIRE_SESSION) gets its own token or none: the
+   * service account is never lent to it.
+   */
   getToken(): string | undefined {
-    return this.scope()?.token ?? this.token;
+    const scope = this.scope();
+    if (scope?.requireSession) return scope.token;
+    return scope?.token ?? this.token;
   }
 
   /**
@@ -121,6 +128,7 @@ export class EaPcsClient {
 
   getSessionCookie(): string | undefined {
     const scope = this.scope();
+    if (scope?.requireSession) return scope.sessionCookie;
     return scope?.token ? scope.sessionCookie : (scope?.sessionCookie ?? this.sessionCookie);
   }
 
@@ -153,6 +161,10 @@ export class EaPcsClient {
   }
 
   async login(username?: string, password?: string): Promise<EaLoginResult> {
+    // The configured account must not stand in for a user who left out a name or password.
+    if (this.scope()?.requireSession && (!username || !password)) {
+      throw new Error("Sign in with your own EA user name and password; the service account is not used here.");
+    }
     const effectiveUsername = username ?? this.config.username;
     const effectivePassword = password ?? this.config.password;
 
@@ -290,8 +302,10 @@ export class EaPcsClient {
       !this.config.autoLogin ||
       this.isLoginPath(input.path) ||
       // The caller's own token was rejected: re-logging in as the service account would
-      // silently swap identities. Surface the 401 so the caller re-authenticates.
-      this.scope()?.token
+      // silently swap identities. Surface the 401 so the caller re-authenticates. The same
+      // for a request that must carry a session.
+      this.scope()?.token ||
+      this.scope()?.requireSession
     ) {
       return response;
     }
@@ -446,7 +460,9 @@ export class EaPcsClient {
   }
 
   private async ensureAuthenticated(pathOrUrl: string): Promise<void> {
-    if (!this.config.autoLogin || this.getToken() || this.getSessionCookie() || this.isLoginPath(pathOrUrl)) {
+    if (!this.config.autoLogin || this.getToken() || this.getSessionCookie() || this.isLoginPath(pathOrUrl) ||
+        // Auto-login signs in the service account; a session-bound request never does.
+        this.scope()?.requireSession) {
       return;
     }
 

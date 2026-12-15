@@ -65,3 +65,31 @@ describe("ea_login's result", () => {
     assert.equal(shown.headers["content-type"], "application/rdf+xml");
   });
 });
+
+describe("ea_login's token for a caller with its own credentials", () => {
+  const loginResult = {
+    token: "{TOK}", sessionCookie: null, strategy: "pcs_plaintext_uid_pwd_model", attempts: [],
+    response: {
+      url: "https://pcs.example/M/oslc/am/login/", status: 200, statusText: "OK", contentType: "application/rdf+xml",
+      headers: { "content-type": "application/rdf+xml" },
+      data: "<rdf:RDF><ss:useridentifier>{TOK}</ss:useridentifier></rdf:RDF>",
+    } as any,
+  };
+
+  it("returns the token to an isolated request that signed in with its own credentials", async () => {
+    const { loginResultFor } = await import("../tools.js");
+    const shown = loginResultFor(loginResult, true, true);
+    assert.equal(shown.token, "{TOK}");
+    assert.match(String(shown.response?.data), /\{TOK\}/);
+  });
+
+  it("keeps the token in the server for the service account and for shared sessions", async () => {
+    const { loginResultFor } = await import("../tools.js");
+    for (const [own, isolated] of [[false, true], [true, false], [false, false]] as const) {
+      const shown = loginResultFor(loginResult, own, isolated);
+      assert.equal("token" in shown, false, `own=${own} isolated=${isolated}`);
+      assert.doesNotMatch(JSON.stringify(shown), /\{TOK\}/, `own=${own} isolated=${isolated}`);
+      assert.equal(shown.tokenReceived, true);
+    }
+  });
+});

@@ -24,7 +24,8 @@ import { EaPcsClient } from "./ea-client.js";
 import { registerEnabledTools } from "./tools.js";
 import { registerRulesResources } from "./rules/resources.js";
 import { registerAssistantPrompts } from "./rules/prompts.js";
-import { mcpRequestAuthorized, openEndpointWarning } from "./http-auth.js";
+import { mcpClientOf, openEndpointWarning } from "./http-auth.js";
+import { attachSession } from "./session-login.js";
 import { contextFromHeaders, runInRequestContext } from "./request-context.js";
 import { keepPlatformCatalogCurrent } from "./platform-source.js";
 import { keepServerTextsCurrent, serverInstructions } from "./server-texts.js";
@@ -152,11 +153,12 @@ async function startBunStreamableHttpServer(): Promise<void> {
         return new Response("Method not allowed. Use POST /mcp.", { status: 405 });
       }
 
-      if (!mcpRequestAuthorized(request.headers, config.mcpAuthToken)) {
+      const clientId = mcpClientOf(request.headers, { token: config.mcpAuthToken, clients: config.mcpClients });
+      if (clientId === null) {
         return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
       }
 
-      logger.info("MCP request received");
+      logger.info({ client: clientId }, "MCP request received");
 
       let transport: WebStandardStreamableHTTPServerTransport;
       transport = new WebStandardStreamableHTTPServerTransport({
@@ -174,7 +176,11 @@ async function startBunStreamableHttpServer(): Promise<void> {
         // X-EA-Model / X-EA-Token / X-EA-Isolated make this request's model and token its
         // own — see request-context.ts. Tool handlers run inside handleRequest, so they
         // inherit the context.
-        return await runInRequestContext(contextFromHeaders(request.headers), () =>
+        // X-EA-Session / X-EA-User attach the signed-in user's token and SQL login (session-login.ts).
+        const context = { ...contextFromHeaders(request.headers), clientId };
+        await attachSession({ client: sharedClient, config }, context, request.headers);
+        context.audit = entry => logger.info({ client: clientId, user: context.user ?? null, ...entry }, "tool call");
+        return await runInRequestContext(context, () =>
           transport.handleRequest(request));
       } catch (error) {
         logger.error({ err: error }, "Failed to handle Streamable HTTP request");
@@ -186,10 +192,14 @@ async function startBunStreamableHttpServer(): Promise<void> {
   });
 
   logger.info(
-    { host: config.host, port: config.port, auth: config.mcpAuthToken ? "bearer" : "none" },
+    {
+      host: config.host, port: config.port,
+      auth: config.mcpClients?.length ? `clients: ${config.mcpClients.map(c => c.id).join(", ")}` : config.mcpAuthToken ? "bearer" : "none",
+      userSessions: config.requireSession ? "required" : "optional",
+    },
     "EA MCP Streamable HTTP server listening (Bun)"
   );
-  const openWarning = openEndpointWarning(config.host, config.mcpAuthToken);
+  const openWarning = openEndpointWarning(config.host, config.mcpAuthToken, config.mcpClients);
   if (openWarning) logger.warn(openWarning);
 }
 

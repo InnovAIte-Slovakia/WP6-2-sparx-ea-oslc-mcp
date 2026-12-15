@@ -1,6 +1,75 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-15
+
+### Added
+
+User sessions instead of the service account:
+
+- **`ea_login` opens a session for the user** when an application signs them in over HTTP with their
+  own user name and password: ea-mcp signs in to Pro Cloud Server as that user, checks their SQL
+  login (`DOMAIN\user`), and returns only a `sessionId`. Every later call sends `X-EA-Session` and
+  runs in EA and SQL Server with that user's rights. A session belongs to the application that
+  opened it, lapses after 30 minutes idle and after 8 hours at most; the new **`ea_logout`** ends it.
+  A client that keeps no state (a chat front end) sends `X-EA-User` / `X-EA-Password` and gets the
+  same session.
+- **`EA_MCP_CLIENTS`**: one bearer token per calling application, kept as sha256 digests; the
+  application's name is recorded with each call and binds its sessions.
+- **`EA_OSLC_AUTH=sql-gated`**: the interim way to run per user without EA passwords. The user is
+  proven by signing in to SQL Server with their domain password, their role on the model
+  (read/write) is read, and OSLC runs through the service account but only within that — no more
+  than their SQL login already allows, and only on the model they signed in for. DB tools run as
+  the user (SQL enforces). The default stays `user` (the user's own PCS token). Until PCS offers
+  Windows or OpenID sign-in for OSLC.
+- **`EA_REQUIRE_SESSION=true`**: a call without the user's session is refused by every tool except
+  sign-in, status and the methodology; the service account, auto-login and Windows integrated SQL
+  authentication are never used in its place. A refusal for missing rights says so ("ask EA
+  support"). Repeated wrong passwords are slowed down, so a domain account is not locked out.
+  Every tool call goes to the audit log (application, user, tool, outcome), never a secret.
+  Off by default; the bundled assistant does not sign users in yet and needs it off.
+
+Reading an existing model back from EA:
+
+- **Relationship ends** in `ea_db_get_element_connectors`: `sourceEnd` and `targetEnd` with
+  multiplicity, role, aggregation (`none`, `shared`, `composite`) and navigability, and
+  `connectorDirection` as EA stores it. Navigability comes from the end's style; a relationship
+  created over OSLC has none, and there the older `*IsNavigable` column decides.
+- **`ea_db_get_element_features`**: attributes, operations and enumeration values of many elements
+  in one call, from `t_attribute`, `t_attributetag`, `t_operation` and `t_operationparams`: bounds,
+  length, precision, default, `AllowDuplicates`, tags, and operations with their parameters. Values
+  are raw; reading a table's NOT NULL or its «PK»/«FK» keys out of them is left to the caller.
+- **Modification dates**: `ea_db_get_elements` and `ea_db_find_elements` return `created`,
+  `modified`, `version` and `status`. Dates are ISO 8601 in the repository's local time, as EA
+  stores them, without a zone.
+- **`ea_db_get_package_changes`**: counts, the newest modification date and a checksum for a
+  package and everything under it; with `since`, the elements changed after a given time. EA keeps
+  no date for relationships, so a changed or deleted one shows in the checksum.
+- **`ea_db_find_elements`** reads a whole subtree (`packageSubtree`) page by page: `after` takes
+  the previous page's `nextCursor`.
+- **Package path**: `ea_db_get_elements` and `ea_db_find_elements` with `includePackagePath: true`
+  give each element its `packagePath`, the packages from the model root (`mr_`) down to its own
+  (`pk_`), also on every page of a subtree. One query per page however many elements share a
+  package. Off by default, since it adds about as much as the rest of an element.
+- **`ea_db_get_use_case_scenarios`**: the structured scenarios of many use cases, in the order EA
+  lists them, each with its steps in order: text, actor or system step, the alternate and exception
+  paths branching off a step (`extensions`), and the step's other attributes raw. It reads back
+  exactly what `ea_db_set_use_case_scenarios` writes. Scenario XML with a DOCTYPE is not read.
+
+Writing:
+
+- **Write scope**: with `X-EA-Write-Scope: pk_{…},…` on a request, or `EA_WRITE_SCOPE` for the
+  server, a write passes only when what it changes lies under one of those packages. What each
+  tool changes is decided per tool: placing an existing element on a new diagram writes only the
+  diagram, and a relationship belongs to its source. A write whose target cannot be told is
+  refused, and so is every write under an unreadable header.
+- **`ea_db_set_connector_properties`** writes the ends too: `sourceEnd` and `targetEnd` with
+  multiplicity, role and aggregation, in the shape `ea_db_get_element_connectors` returns.
+  Navigability is not written.
+
+### Changed
+
+- `ea_raw_request` counts as a write tool: it sends POST, PUT and DELETE too. `EA_READ_ONLY_MODE`
+  now hides it, and under a write scope only its GET passes.
 
 ### Fixed
 
@@ -10,12 +79,53 @@
   label crossing above the system. An actor catalogue now has no Components in it.
 - The container engine ignored the caller's `direction`: a diagram with Components asked for LR came
   out top-down.
+- The db bridge put the SQL user and password into the ODBC connection string as they came, so a
+  password with `;` could add a keyword of its own. Every value is now braced.
+- With Neo4j down, each knowledge-base query was retried for 30 s before the offline snapshot took
+  over: start-up took a minute and every guidance call waited. The retry now stops after 5 s.
+- An isolated HTTP request (`X-EA-Isolated` / `X-EA-Model` / `X-EA-Token`) that calls `ea_login`
+  with its own user name and password gets its token back again, to send as `X-EA-Token`; it
+  received `***`, and every read after the sign-in failed with 401. The service account's token, and
+  any login over stdio or the shared session, still stay in the server.
+- `ea_db_set_use_case_scenarios` wrote every scenario with the same `EValue`, which is what EA
+  orders a use case's scenarios by, so their order was lost. It now writes 0, 1,000,000,
+  2,000,000, … as EA does. A line break in a step is kept instead of turning into a space.
+- A knowledge-base read now and then failed with "Connection was closed by server" after the Neo4j
+  connection had been idle: the rules fell back to the offline snapshot and the platform catalogue
+  refresh was skipped. A pooled connection idle for more than 30 s is now checked before use, none
+  lives longer than 15 minutes, and queries run in managed transactions, which the driver retries
+  on such an error.
+- A write PCS refused was reported as done: the write tools handed back PCS's 4xx/5xx answer as
+  an ordinary result. `ea_delete_resource` on a relationship, which PCS cannot delete over OSLC
+  (HTTP 400), looked successful while the relationship stayed. Such a call is now an error with
+  PCS's own message. `ea_raw_request` still returns whatever PCS answers.
+- `ea_create_resource_allocation` let role, start and end date be left out, and PCS refuses an
+  allocation without any of them; they are now required.
+- Under a write scope, `ea_update_resource` was always refused in the form its own description
+  gives: it posts to `/{model}/oslc/am/pu/resource/` and names the resource in the body, so the
+  path held no identifier to check. The scope now takes the resource from the body's
+  `dcterms:identifier`, and also checks `ss:parentresourceidentifier`, so moving an element into a
+  package outside the scope is refused.
+- The db bridge read its request in the system's encoding, so on Windows every db write and query
+  parameter with diacritics was garbled ("Základný" became "ZĂˇkladnĂ˝"). It now reads UTF-8.
+  A Linux container with a UTF-8 locale was not affected.
+- An OSLC response with more than 1,000 `&lt;`, `&gt;`, `&quot;` or `&apos;` — a few elements
+  whose notes are HTML are enough — came back with no items and no error: fast-xml-parser stops
+  at 1,000 entity replacements per document, and the failure was swallowed. The limit no longer
+  applies (a document with a DOCTYPE, the only way to define entities, is refused instead), and a
+  response that cannot be read — broken, cut off, an HTML error page — is now an error naming the
+  HTTP status. After a create the write is still reported, with the raw body, even if the echoed
+  resource cannot be read.
+- `ea_db_get_element_connectors` failed for about 700 elements or more: every GUID went into the
+  query three times, past SQL Server's 2,100 parameters. It now reads in batches.
 
 ### Documentation
 
 - [ARCHITECTURE](docs/ARCHITECTURE.md) (components, modules, flows, security model) and
   [USER-GUIDE](docs/USER-GUIDE.md) (the assistant and an MCP client, with screenshots), in English and
   Slovak.
+- README, ARCHITECTURE and DEPLOYMENT: user sessions, write scope, `EA_MCP_CLIENTS`, and passwords
+  with `$` in `.env`.
 
 ## 0.5.0 — 2026-11-05
 

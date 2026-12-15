@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { parseWriteScope } from "./write-scope.js";
 
 export enum TransportMode {
   STDIO = "stdio",
@@ -19,6 +20,29 @@ export interface ServerConfig {
   port: number;
   /** Bearer token a caller of POST /mcp must send (EA_MCP_AUTH_TOKEN); unset = no check. */
   mcpAuthToken?: string;
+  /**
+   * EA_MCP_CLIENTS: the applications allowed to call POST /mcp, each with its own bearer token,
+   * kept as "name:sha256-hex-of-token" — the server never holds the tokens themselves. Set, a
+   * request must carry one of them, and the name becomes the request's client (http-auth.ts).
+   */
+  mcpClients?: Array<{ id: string; digest: string }>;
+  /**
+   * EA_REQUIRE_SESSION: every HTTP call that reaches EA must carry the user's own session
+   * (X-EA-Session from ea_login, or X-EA-User/X-EA-Password) — the service account is never used
+   * for it. Off, a call without one still falls back to the service account as before.
+   */
+  requireSession: boolean;
+  /** How long a user session lives without activity (EA_SESSION_TTL_MS, default 30 minutes). */
+  sessionTtlMs: number;
+  /**
+   * EA_OSLC_AUTH — how a user session proves itself to PCS for OSLC:
+   *   "user"       the user's own PCS token from ea_login (needs their EA password);
+   *   "sql-gated"  the user is proven by signing in to SQL Server (their domain password), and
+   *                OSLC runs through the service account but only on the model and at the level
+   *                (read/write) their SQL login allows — no more than their SQL rights already give.
+   * The interim answer until PCS offers Windows/OpenID sign-in for OSLC. Needs the db toolset.
+   */
+  oslcAuth: "user" | "sql-gated";
   baseUrl: string;
   modelName?: string;
   token?: string;
@@ -33,6 +57,11 @@ export interface ServerConfig {
    * edit it. EA_READ_ONLY_MODE cannot do this: it also stops the agent modelling.
    */
   rulesReadOnly: boolean;
+  /**
+   * EA_WRITE_SCOPE: the packages a write may change, for requests that carry no
+   * X-EA-Write-Scope of their own. Unset, writes are not limited (write-scope.ts).
+   */
+  writeScope?: { roots: string[] };
   toolsets: Set<ToolsetId>;
   requestTimeoutMs: number;
   webEaBaseUrl?: string;
@@ -55,6 +84,23 @@ export interface ServerConfig {
     connectTimeoutMs: number;
     requestTimeoutMs: number;
   };
+}
+
+/**
+ * EA_MCP_CLIENTS: "assistant:<sha256 hex>,chat:<sha256 hex>". A malformed entry stops the start:
+ * dropping it quietly would lock that application out with no hint why.
+ */
+export function parseMcpClients(raw: string | undefined): Array<{ id: string; digest: string }> | undefined {
+  const entries = (raw ?? "").split(",").map(e => e.trim()).filter(Boolean);
+  if (entries.length === 0) return undefined;
+  const seen = new Set<string>();
+  return entries.map(entry => {
+    const m = /^([A-Za-z][A-Za-z0-9_-]{0,63}):([0-9a-fA-F]{64})$/.exec(entry);
+    if (!m) throw new Error(`EA_MCP_CLIENTS: "${entry.split(":")[0]}:…" is not name:<sha256 hex of the token>.`);
+    if (seen.has(m[1]!)) throw new Error(`EA_MCP_CLIENTS: the client "${m[1]}" is listed twice.`);
+    seen.add(m[1]!);
+    return { id: m[1]!, digest: m[2]!.toLowerCase() };
+  });
 }
 
 function parseCliArgs(argv: string[]): Record<string, string> {
@@ -191,6 +237,18 @@ export function loadConfig(argv = process.argv.slice(2)): ServerConfig {
     getConfigValue(cliArgs, "rules-read-only", "EA_RULES_READ_ONLY"),
     false
   );
+  // A server-wide scope that cannot be read stops the start: refusing every write instead would
+  // look like a broken model, not a typo in the configuration.
+  const writeScope = parseWriteScope(getConfigValue(cliArgs, "write-scope", "EA_WRITE_SCOPE"), "EA_WRITE_SCOPE");
+  if (writeScope?.error) throw new Error(writeScope.error);
+  const mcpClients = parseMcpClients(getConfigValue(cliArgs, "mcp-clients", "EA_MCP_CLIENTS"));
+  const requireSession = parseBoolean(getConfigValue(cliArgs, "require-session", "EA_REQUIRE_SESSION"), false);
+  const oslcAuth = (getConfigValue(cliArgs, "oslc-auth", "EA_OSLC_AUTH") ?? "user").trim().toLowerCase();
+  if (oslcAuth !== "user" && oslcAuth !== "sql-gated") throw new Error('EA_OSLC_AUTH must be "user" or "sql-gated".');
+  const sessionTtlMs = Number(getConfigValue(cliArgs, "session-ttl-ms", "EA_SESSION_TTL_MS", "1800000"));
+  if (!Number.isInteger(sessionTtlMs) || sessionTtlMs < 60_000 || sessionTtlMs > 8 * 3_600_000) {
+    throw new Error("EA_SESSION_TTL_MS must be a whole number of milliseconds between 60000 and 28800000.");
+  }
 
   const transportMode = (() => {
     const useStreamableHttp = parseBoolean(
@@ -300,6 +358,10 @@ export function loadConfig(argv = process.argv.slice(2)): ServerConfig {
     host: parsed.host,
     port: parsed.port,
     ...(parsed.mcpAuthToken ? { mcpAuthToken: parsed.mcpAuthToken } : {}),
+    ...(mcpClients ? { mcpClients } : {}),
+    requireSession,
+    sessionTtlMs,
+    oslcAuth: oslcAuth as "user" | "sql-gated",
     baseUrl: parsed.baseUrl.replace(/\/+$/, ""),
     ...(parsed.modelName ? { modelName: parsed.modelName } : {}),
     ...(parsed.token ? { token: parsed.token } : {}),
@@ -308,6 +370,7 @@ export function loadConfig(argv = process.argv.slice(2)): ServerConfig {
     autoLogin: parsed.autoLogin,
     readOnlyMode,
     rulesReadOnly,
+    ...(writeScope?.roots ? { writeScope: { roots: writeScope.roots } } : {}),
     toolsets: parseToolsets(parsed.toolsetsRaw, readOnlyMode),
     requestTimeoutMs: parsed.requestTimeoutMs,
     ...(parsed.webEaBaseUrl ? { webEaBaseUrl: parsed.webEaBaseUrl.replace(/\/+$/, "") } : {}),

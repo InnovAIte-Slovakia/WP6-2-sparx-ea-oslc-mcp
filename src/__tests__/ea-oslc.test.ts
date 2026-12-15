@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { summarizeItemsFromResponse } from "../ea-oslc.js";
+import { parseResponseDocument, summarizeItemsFromResponse } from "../ea-oslc.js";
 
 const config = {} as any;
 const summarize = (data: string) => summarizeItemsFromResponse({ url: "https://pcs.example/x", status: 200, data } as any, config);
@@ -59,5 +59,35 @@ describe("summarizeItemsFromResponse — feature collections", () => {
       `</oslc_am:Resource></rdfs:member></rdf:Description></rdf:RDF>`);
     assert.equal(items.length, 1);
     assert.equal(items[0]!.fields, undefined);
+  });
+});
+
+describe("summarizeItemsFromResponse — large and unreadable responses", () => {
+  const member = (n: number, description: string) =>
+    `<rdfs:member><oslc_am:Resource xmlns:oslc_am="http://open-services.net/ns/am#" rdf:about="http://h/DemoModel/oslc/am/resource/el_{${String(n).padStart(8, "0")}-0000-0000-0000-000000000000}/">` +
+    `<dcterms:title>Prvok ${n}</dcterms:title><dcterms:identifier>el_{${String(n).padStart(8, "0")}-0000-0000-0000-000000000000}</dcterms:identifier>` +
+    `<dcterms:description>${description}</dcterms:description></oslc_am:Resource></rdfs:member>`;
+  const list = (members: string) => `<rdf:RDF ${NS}><rdf:Description rdf:about="http://h/qc">${members}</rdf:Description></rdf:RDF>`;
+
+  it("reads a response with thousands of &lt; and &gt;, which used to stop at 1,000 and come back empty", () => {
+    // EA keeps notes as HTML: 1,200 elements × 4 entities = 4,800 entities in one document.
+    const items = summarize(list(Array.from({ length: 1200 }, (_, n) => member(n, "&lt;b&gt;Pozn&amp;aacute;mka&lt;/b&gt;")).join("")));
+    assert.equal(items.length, 1200);
+    assert.equal(items[1199]!.description, "<b>Pozn&aacute;mka</b>", "decoded once: &amp;aacute; stays &aacute;");
+  });
+
+  it("fails on markup it cannot read instead of answering with no items", () => {
+    assert.throws(() => summarize(list(member(1, "ok")).replace("</rdf:RDF>", "")), /PCS response \(HTTP 200\) could not be read: the response is not readable XML/);
+    assert.throws(() => summarize("<html><body><h1>Server Error</h1><p>oops</body></html>"), /could not be read/);
+  });
+
+  it("refuses a DOCTYPE rather than expanding its entities", () => {
+    const bomb = `<!DOCTYPE rdf:RDF [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>` + list(member(1, "&b;"));
+    assert.throws(() => summarize(bomb), /DOCTYPE or ENTITY declaration/);
+  });
+
+  it("still passes a body that is not markup through, and an empty list stays empty", () => {
+    assert.equal(parseResponseDocument("Created"), "Created");
+    assert.deepEqual(summarize(list("")), []);
   });
 });

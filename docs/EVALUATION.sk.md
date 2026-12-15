@@ -248,7 +248,7 @@ beh na variant: ukazuje veľkosť efektu, nie jeho rozptyl.
 
 ## Jednotkové testy
 
-`npm test`: **394 testov v 107 sadách** pre server a `uv run pytest` v `assistant/api`:
+`npm test`: **455 testov v 118 sadách** pre server a `uv run pytest` v `assistant/api`:
 **73 testov** pre API asistenta. Všetky prechádzajú bez databázy, PCS aj LLM a CI ich spúšťa pri
 každom pushi. Čo ktorá oblasť pokrýva, je v [TEST-SCENARIOS.md](TEST-SCENARIOS.md#1-unit-tests).
 

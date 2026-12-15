@@ -121,6 +121,10 @@ Server pridajte do konfigurácie klienta. Pre lokálny server cez stdio:
 
 Zdieľaný server cez HTTP a premenné pre toolsety db a rules opisujú [README](../README.sk.md#mcp-konfigurácia)
 a [DEPLOYMENT.md §7](DEPLOYMENT.md#7-connecting-a-client-over-http).
+Keď zdieľaný server pracuje s vlastnými právami každého používateľa (`EA_REQUIRE_SESSION=true`), klient
+vás prihlási vaším menom a heslom: buď zavolá `ea_login` a posiela reláciu, ktorú dostane, alebo pri
+každom volaní pošle `X-EA-User` / `X-EA-Password`. Viď
+[Relácie používateľov](../README.sk.md#relácie-používateľov-ea_require_session).
 
 Potom sa pýtajte bežnou rečou, napríklad:
 

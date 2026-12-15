@@ -71,8 +71,8 @@ flowchart LR
 | Modul | Zodpovednosť | Súbory |
 |---|---|---|
 | Vstup a transport | Načíta konfiguráciu, spustí stdio alebo Streamable HTTP (`POST/GET/DELETE /mcp`), zaregistruje nástroje, prompty a zdroje | `index.ts`, `config.ts` |
-| Prístup a izolácia | Voliteľný bearer token na `/mcp`. Hlavičky `X-EA-Model`, `X-EA-Token` a `X-EA-Isolated` dajú požiadavke vlastný model a token, takže volajúci na jednom serveri sa navzájom neovplyvnia | `http-auth.ts`, `request-context.ts` |
-| Nástroje | 82 nástrojov v siedmich toolsetoch. 53 je zapnutých predvolene, ostatné vyberá `EA_TOOLSETS` a režim iba na čítanie | `tools.ts` |
+| Prístup a izolácia | Voliteľný bearer token na `/mcp`, spoločný alebo pre každú aplikáciu vlastný (`EA_MCP_CLIENTS`). Hlavičky `X-EA-Model`, `X-EA-Token` a `X-EA-Isolated` dajú požiadavke vlastný model a token, takže volajúci na jednom serveri sa navzájom neovplyvnia. Relácie používateľov (`ea_login` → `X-EA-Session`) spustia požiadavku s právami prihláseného používateľa; `X-EA-Write-Scope` obmedzí zápis na vybrané podstromy balíkov | `http-auth.ts`, `request-context.ts` |
+| Nástroje | 86 nástrojov v siedmich toolsetoch. 54 je zapnutých predvolene, ostatné vyberá `EA_TOOLSETS` a režim iba na čítanie | `tools.ts` |
 | OSLC klient | Prihlásenie, token PCS, čítanie a vytváranie zdrojov, RDF/XML pre creation factories, kontrola URL (iba nakonfigurovaný PCS) | `ea-client.ts`, `ea-oslc.ts` |
 | Katalóg platformy | Typy prvkov, väzieb, diagramov a profilov, ktoré PCS deklaruje. Číta sa z jeho OSLC shapes a drží v znalostnej báze. Zapisovacie nástroje prijmú iba tieto typy | `oslc-api.ts`, `platform-catalog.ts`, `platform-source.ts` |
 | Kontroly zápisu | Kontroly, ktoré zápis spraví skôr, než ho uvidí PCS (typ existuje, názov nie je obsadený). `ea_check_write` ich spustí bez zápisu | `write-checks.ts` |
@@ -167,6 +167,13 @@ promptovaní návrh stojí.
 - **Okraj siete.** Bearer token na `/mcp` (`EA_MCP_AUTH_TOKEN`). Docker Compose publikuje iba na
   `127.0.0.1`. URL, ktoré nesmerujú na nakonfigurovaný PCS, sú odmietnuté.
 - **Izolácia každej požiadavky.** Súbežné konverzácie si nemôžu prepnúť model ani použiť cudzí token.
+- **Vlastné práva používateľa.** S reláciami používateľov (`EA_REQUIRE_SESSION=true`) beží každé volanie do EA
+  pod prihláseným používateľom, nikdy nie pod servisným účtom; aplikácia dostane len nepriehľadné ID relácie,
+  nikdy token PCS ani heslo. Audit log zapíše aplikáciu, používateľa, nástroj a výsledok.
+- **Rozsah zápisu.** `X-EA-Write-Scope` alebo `EA_WRITE_SCOPE` pustí zápis len do vybraných podstromov balíkov,
+  napr. TO-BE model vedľa AS-IS modelu zákazníka; zápis, ktorého cieľ sa nedá určiť, sa odmietne.
+- **Nedôveryhodné XML.** Odpoveď s deklaráciou DOCTYPE alebo ENTITY sa odmietne ešte pred spracovaním a
+  odpoveď, ktorá sa nedá prečítať, je chyba, nie prázdny výsledok.
 
 Spevnenie zdieľanej inštalácie: [DEPLOYMENT.md, časť 6](DEPLOYMENT.md#6-hardening-a-shared-installation).
 
@@ -183,7 +190,7 @@ Prístup k SQL Serveru treba iba pre toolset db (geometria, rozloženie, vykresl
 
 ## 8. Testy
 
-- **Server:** 394 jednotkových testov (`npm test`), s rozloženiami prevzatými zo skutočných diagramov.
+- **Server:** 455 jednotkových testov (`npm test`), s rozloženiami prevzatými zo skutočných diagramov.
 - **API asistenta:** 73 testov (`pytest`), namiesto LLM so skriptovaným modelom.
 - **CI:** obe sady bežia pri každom pushi ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 - **Živé scenáre a vyhodnotenia P1 a P2** bežia proti skutočnému PCS:

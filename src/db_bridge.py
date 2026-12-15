@@ -33,6 +33,12 @@ import json
 import pyodbc
 
 
+def odbc_value(value):
+    """An ODBC connection-string value in braces, a closing brace doubled. A user's password goes
+    in here: unbraced, "x;Trusted_Connection=yes" would add a keyword of its own."""
+    return "{" + str(value).replace("}", "}}") + "}"
+
+
 def build_conn_str(server, port, database, user, password, driver):
     """ODBC connection string for the requested driver.
 
@@ -44,13 +50,19 @@ def build_conn_str(server, port, database, user, password, driver):
     target = f"SERVER={server};PORT={port};" if is_freetds else f"SERVER={server},{port};"
     tds = f"TDS_Version={os.environ.get('EA_DB_TDS_VERSION', '8.0')};" if is_freetds else ""
     # NTLM domain auth (user = DOMAIN\username), else Windows Integrated Auth
-    auth = f"UID={user};PWD={password};" if (user and password) else "Trusted_Connection=yes;"
-    return f"DRIVER={{{driver}}};{target}DATABASE={database};{auth}{tds}"
+    auth = f"UID={odbc_value(user)};PWD={odbc_value(password)};" if (user and password) else "Trusted_Connection=yes;"
+    return f"DRIVER={{{driver}}};{target}DATABASE={odbc_value(database)};{auth}{tds}"
 
 
 def read_request():
     """Parse the request payload from stdin, or exit with a JSON error."""
-    raw = sys.stdin.read()
+    # The payload is UTF-8 whatever the locale: text-mode stdin decodes with the locale's
+    # encoding, which on Windows (cp1250) turned "Základný" into "ZĂˇkladnĂ˝" in every write.
+    try:
+        raw = sys.stdin.buffer.read().decode("utf-8")
+    except UnicodeDecodeError as e:
+        print(json.dumps({"ok": False, "error": f"Input is not UTF-8: {e}"}))
+        sys.exit(1)
     if not raw.strip():
         print(json.dumps({"ok": False, "error": "No input JSON on stdin"}))
         sys.exit(1)

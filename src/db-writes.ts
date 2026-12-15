@@ -582,6 +582,38 @@ export interface ConnectorChanges {
   stereotype?: string | undefined;
   /** '' clears the label (EA shows Name next to «stereotype»). */
   name?: string | undefined;
+  /** The source end, as ea_db_get_element_connectors reads it; navigability is not written. */
+  sourceEnd?: ConnectorEndChanges | undefined;
+  targetEnd?: ConnectorEndChanges | undefined;
+}
+
+export interface ConnectorEndChanges {
+  /** "1", "0..1", "0..*", "*"; '' or null clears it. */
+  multiplicity?: string | null | undefined;
+  /** '' or null clears it. */
+  role?: string | null | undefined;
+  aggregation?: "none" | "shared" | "composite" | undefined;
+}
+
+const AGGREGATION_CODE = { none: 0, shared: 1, composite: 2 } as const;
+
+/** SET clauses for one end: column prefix "Source" or "Dest". */
+function endSets(prefix: "Source" | "Dest", end: ConnectorEndChanges | undefined, sets: string[], params: unknown[]): void {
+  if (!end) return;
+  const text = (column: string, value: string | null | undefined, max: number) => {
+    if (value === undefined) return;
+    if (value === null || value.trim() === "") { sets.push(`${column} = NULL`); return; }
+    if (value.trim().length > max) throw new Error(`${column} takes at most ${max} characters.`);
+    sets.push(`${column} = ?`);
+    params.push(value.trim());
+  };
+  text(`${prefix}Card`, end.multiplicity, 50);
+  text(`${prefix}Role`, end.role, 255);
+  if (end.aggregation !== undefined) {
+    if (!(end.aggregation in AGGREGATION_CODE)) throw new Error(`aggregation is none, shared or composite, not '${end.aggregation}'.`);
+    sets.push(`${prefix}IsAggregate = ?`);
+    params.push(AGGREGATION_CODE[end.aggregation]);
+  }
 }
 
 /** One item per connector, keyed by its con_ identifier. */
@@ -602,8 +634,10 @@ export function connectorPropertyItems(
     else { sets.push("SubType = ?"); setParams.push(changes.subType); }
   }
   if (changes.name !== undefined) { sets.push("Name = ?"); setParams.push(changes.name); }
+  endSets("Source", changes.sourceEnd, sets, setParams);
+  endSets("Dest", changes.targetEnd, sets, setParams);
   if (sets.length === 0 && changes.stereotype === undefined) {
-    throw new Error("Nothing to change: give connectorType, subType, stereotype or name.");
+    throw new Error("Nothing to change: give connectorType, subType, stereotype, name, sourceEnd or targetEnd.");
   }
 
   const seen = new Set<string>();
@@ -682,9 +716,14 @@ export interface ScenarioInput {
   steps: Array<{ text: string; actor: boolean }>;
 }
 
+/** An attribute value; line breaks and tabs as character references, which XML would otherwise turn into spaces. */
 function xmlAttr(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+    .replace(/\r/g, "&#xD;").replace(/\n/g, "&#xA;").replace(/\t/g, "&#x9;");
 }
+
+/** EA lists a use case's scenarios by t_objectscenarios.EValue: 0 for the first, then a million apart. */
+export const SCENARIO_ORDER_STEP = 1_000_000;
 
 /** EA's structured-scenario XML (t_objectscenarios.XMLContent): one <step> per row, level 1..N. */
 export function scenarioXml(steps: ScenarioInput["steps"], newGuid: () => string): string {
@@ -717,8 +756,8 @@ export function useCaseScenarioItems(
       }
       statements.push({
         sql: "INSERT INTO t_objectscenarios (Object_ID, Scenario, ScenarioType, EValue, Notes, XMLContent, ea_guid) " +
-             "SELECT o.Object_ID, ?, ?, 0, ?, ?, ? FROM t_object o WHERE o.ea_guid = ?",
-        params: [sc.name, sc.type, sc.notes ?? "", scenarioXml(sc.steps, newGuid), newGuid(), el],
+             "SELECT o.Object_ID, ?, ?, ?, ?, ?, ? FROM t_object o WHERE o.ea_guid = ?",
+        params: [sc.name, sc.type, i * SCENARIO_ORDER_STEP, sc.notes ?? "", scenarioXml(sc.steps, newGuid), newGuid(), el],
         ...(i === 0 ? { counted: true } : {}),
       });
     });

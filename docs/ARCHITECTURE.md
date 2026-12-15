@@ -71,8 +71,8 @@ flowchart LR
 | Module | Responsibility | Files |
 |---|---|---|
 | Entry and transport | Reads the configuration, starts stdio or Streamable HTTP (`POST/GET/DELETE /mcp`), registers tools, prompts and resources | `index.ts`, `config.ts` |
-| Access and isolation | Optional bearer token on `/mcp`. Headers `X-EA-Model`, `X-EA-Token` and `X-EA-Isolated` give one request its own model and token, so callers on one server do not affect each other | `http-auth.ts`, `request-context.ts` |
-| Tools | 82 tools in seven toolsets. 53 are on by default. `EA_TOOLSETS` and read-only mode choose the rest | `tools.ts` |
+| Access and isolation | Optional bearer token on `/mcp`, one shared or one per application (`EA_MCP_CLIENTS`). Headers `X-EA-Model`, `X-EA-Token` and `X-EA-Isolated` give one request its own model and token, so callers on one server do not affect each other. User sessions (`ea_login` → `X-EA-Session`) run a request with the signed-in user's rights; `X-EA-Write-Scope` limits writes to chosen package subtrees | `http-auth.ts`, `request-context.ts` |
+| Tools | 86 tools in seven toolsets. 54 are on by default. `EA_TOOLSETS` and read-only mode choose the rest | `tools.ts` |
 | OSLC client | Login, the PCS token, reading and creating resources, RDF/XML for creation factories, URL checks (only the configured PCS) | `ea-client.ts`, `ea-oslc.ts` |
 | Platform catalogue | The element, connector, diagram and profile types this PCS declares, read from its OSLC shapes and kept in the knowledge base. Write tools accept only these types | `oslc-api.ts`, `platform-catalog.ts`, `platform-source.ts` |
 | Write checks | The checks a write runs before PCS sees it (type exists, name not taken). `ea_check_write` runs them without writing | `write-checks.ts` |
@@ -169,6 +169,14 @@ the repeated prompting the design relies on.
   `127.0.0.1` only. URLs that do not point to the configured PCS are refused.
 - **Isolation per request.** Concurrent conversations cannot switch each other's model or reuse each
   other's token.
+- **The user's own rights.** With user sessions (`EA_REQUIRE_SESSION=true`) every call into EA runs as the
+  signed-in user, never as the service account; the application receives only an opaque session id, never
+  the PCS token or the password. An audit log records application, user, tool and outcome.
+- **Write scope.** `X-EA-Write-Scope` or `EA_WRITE_SCOPE` lets writes through only inside chosen package
+  subtrees, e.g. a TO-BE model next to a customer's AS-IS model; a write whose target cannot be determined is
+  refused.
+- **Untrusted XML.** A response with a DOCTYPE or ENTITY declaration is refused before parsing, and a
+  response that cannot be read is an error, not an empty result.
 
 Hardening a shared installation: [DEPLOYMENT.md, section 6](DEPLOYMENT.md#6-hardening-a-shared-installation).
 
@@ -185,7 +193,7 @@ SQL Server access is needed only for the db toolset (geometry, layout, rendering
 
 ## 8. Tests
 
-- **Server:** 394 unit tests (`npm test`), with layout fixtures taken from real diagrams.
+- **Server:** 455 unit tests (`npm test`), with layout fixtures taken from real diagrams.
 - **Assistant API:** 73 tests (`pytest`), with a scripted model in place of the LLM.
 - **CI:** both suites run on every push ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 - **Live scenarios and the P1 and P2 evaluations** run against a real PCS:
