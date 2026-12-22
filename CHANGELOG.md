@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.1 — 2026-12-22
+
+### Added
+
+- **Sparx Systems notice**: the README states that the project is not affiliated with, endorsed or
+  certified by Sparx Systems, that Sparx Systems, Enterprise Architect and Pro Cloud Server are its
+  trademarks, and that direct database writes (`db` toolset) are not approved by Sparx Systems and
+  may affect the operator's support agreement. With the `db` toolset on, the server says so at
+  start-up, in `ea_get_capabilities` (`db.notice`) and in the description of `ea_db_status`.
+- **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**: the components the server, the container
+  image and the assistant use, with their licences, and the DejaVu font licence in full.
+
+### Documentation
+
+- README and DEPLOYMENT: which Pro Cloud Server edition the multi-user modes need (Team Server or
+  Enterprise for the shared service account and `sql-gated`), and that only PCS 6.1.165 and
+  6.1.168 were tested; the `db` toolset relies on the unpublished repository schema.
+- `k8s/configmap.yaml` no longer enables the `db` and `raw` toolsets; `.env.example` explains
+  what enabling `db` means.
+
 ## 0.6.0 — 2026-12-15
 
 ### Added

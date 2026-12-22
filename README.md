@@ -4,11 +4,15 @@
 
 An MCP server for Sparx Enterprise Architect through the Pro Cloud Server (PCS) OSLC API. It lets AI agents read and create EA model content — packages, elements, diagrams, connectors, attributes, operations, tagged values, tests, discussions and other project content — over the **OSLC HTTP API**. Optionally it also connects directly to the MS SQL Server database for operations the OSLC API does not support (repositioning diagram objects, creating model roots, profile stereotypes), and it serves modelling guidance from a Neo4j knowledge base.
 
+Not affiliated with or endorsed by Sparx Systems; direct database writes are not approved by Sparx — see
+[Sparx Systems: trademarks and direct database access](#sparx-systems-trademarks-and-direct-database-access).
+
 ## Contents
 
 - [Motivation and approach](#motivation-and-approach)
 - [Related tools](#related-tools)
 - [Architecture](#architecture)
+- [Sparx Systems: trademarks and direct database access](#sparx-systems-trademarks-and-direct-database-access)
 - [Requirements](#requirements)
 - [Install and build](#install-and-build)
 - [Configuration](#configuration)
@@ -57,7 +61,9 @@ agent be told how to model**, so that it follows an organisation's methodology i
 The OSLC API covers reading and creating model content well, but it was never meant to drive a whole modelling
 workflow. Most of the engineering here went into measuring exactly where it stops and what to do about it.
 Every limitation below was verified against a live PCS 6.1 and is written into the code as a comment next to
-the workaround, so a later reader knows which behaviour was observed and which was assumed.
+the code that handles it, so a later reader knows which behaviour was observed and which was assumed. Where OSLC
+has no operation at all, the optional `db` toolset writes the operator's own repository database instead; see
+[Sparx Systems: trademarks and direct database access](#sparx-systems-trademarks-and-direct-database-access).
 
 | OSLC behaviour (measured) | What the server does |
 |---|---|
@@ -65,7 +71,7 @@ the workaround, so a later reader knows which behaviour was observed and which w
 | A stereotype is settable at create time and read-only afterwards. | Tool descriptions say "set it here or never"; the DB toolset can bind a real profile stereotype later. |
 | Six connector types return HTTP 400 (`Abstraction`, `Composition`, `Include`, `Extend`, `Realization`, `Trace`). `Realisation` with British spelling works. | The closed list is enforced before the request; the DB toolset retypes a supported connector into the wanted one. The same facts live in the knowledge base as `FALLS_BACK_TO` edges. |
 | Creating a connector returns the **source element's** URL, not the connector's. | With the DB toolset the server reads the newest connector between the two ends back by `Connector_ID`; without it, it says the id is unknown instead of guessing. |
-| `cf/diagramobject/` refuses any element already shown on **any** diagram (409), even onto an empty diagram, and silently discards the coordinates it is given. | Placement falls back to a direct insert into `t_diagramobjects` with a proper DUID. 401/403 are never routed around. |
+| `cf/diagramobject/` refuses any element already shown on **any** diagram (409), even onto an empty diagram, and silently discards the coordinates it is given. | With the `db` toolset, placement inserts into `t_diagramobjects` directly, with a proper DUID. 401/403 are never routed around. |
 | OSLC exposes no geometry, no z-order, no connector direction (`linkedresources` is symmetric), and lists no package objects on a diagram. | Direction and geometry are read from `t_connector` and `t_diagramobjects`. |
 | A diagram built over OSLC has no drawn links; EA draws them only when a person drags elements onto a canvas. | The layout engine writes `t_diagramlinks` rows with the leaving edge and bend points. |
 | Model roots, use-case scenarios, element ownership and composite diagrams have no OSLC path at all. | Dedicated DB tools (`ea_db_create_model_root`, `ea_db_set_use_case_scenarios`, `ea_db_set_element_properties`, `ea_db_set_diagram_properties`). |
@@ -213,12 +219,36 @@ The server talks to PCS primarily **through the OSLC REST API**. The direct SQL 
 
 `6.1.165.3040` / `6.1.168.3080` (Sparx Pro Cloud Server)
 
+Only these versions were tested. The OSLC part relies on the published OSLC interface. The `db`
+toolset relies on the repository schema, which Sparx does not publish, and on direct access to SQL
+Server, which a hosted repository may not offer; test it before using it with another version of
+Enterprise Architect or Pro Cloud Server.
+
 ### Supported transports
 
 | Transport | Description |
 |-----------|-------------|
 | `stdio` | Default — for local MCP clients (Claude Desktop, OpenCode, Cursor) |
 | `streamable-http` | For K8s deployment — `POST/GET/DELETE /mcp` |
+
+---
+
+## Sparx Systems: trademarks and direct database access
+
+This project is not affiliated with, endorsed, supported or certified by Sparx Systems Pty Ltd.
+Sparx Systems, Enterprise Architect and Pro Cloud Server are trademarks of Sparx Systems Pty Ltd;
+they are used here only to say which product the server works with.
+
+The server works through the Pro Cloud Server OSLC API, which Sparx offers for this kind of access.
+It does not run Enterprise Architect and contains no Sparx software.
+
+The optional `db` toolset reads and writes the repository database directly (SQL Server).
+**Direct database writes are not approved by Sparx Systems and may affect your Sparx support
+agreement.** The repository schema is not a published interface and may change between versions.
+The toolset is therefore off by default. Whoever operates the server decides whether to enable it,
+and does so at their own risk: back up the repository and try it on a test repository first. When
+the toolset is on, the server repeats this notice at start-up, in `ea_get_capabilities` and in the
+description of `ea_db_status`.
 
 ---
 
@@ -229,6 +259,18 @@ The server talks to PCS primarily **through the OSLC REST API**. The direct SQL 
 - An OSLC account (username + password) with read/write rights on the model
 - *(optional)* MS SQL Server access for the `db` toolset
 - *(optional)* Neo4j 5.x for the knowledge base (`rules` toolset); `docker-compose.yml` starts one
+
+### Pro Cloud Server edition
+
+- With user sessions in `user` mode (`EA_OSLC_AUTH=user`) every person signs in to OSLC with
+  their own account, one OSLC session each. This works with any PCS edition that offers OSLC.
+- The shared service account and `EA_OSLC_AUTH=sql-gated` carry many people through one OSLC
+  account. Use them with a **Team Server or Enterprise** edition of PCS, which license an unlimited
+  number of users; a per-session (Token) licence would count them as one. Sparx no longer offers
+  the Token edition.
+- Team Server allows up to seven models with Pro features (OSLC, WebEA); Enterprise has no limit.
+- Editions and their limits are Sparx's to set; check the current terms with Sparx Systems or
+  your reseller.
 
 ---
 
@@ -1088,3 +1130,6 @@ Published under the Public License to Sparx EA OSLC MCP Server, version 1.0, by 
 Free for scientific and research purposes. Commercial use of the original Work requires a separate
 license agreement (contact: sales@asseco-ce.com); a genuinely derivative work may be used commercially
 under the conditions in Article 6. Full text: [LICENSE.md](LICENSE.md).
+
+Third-party components and their licences: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Sparx Systems
+trademarks and direct database access: [see above](#sparx-systems-trademarks-and-direct-database-access).

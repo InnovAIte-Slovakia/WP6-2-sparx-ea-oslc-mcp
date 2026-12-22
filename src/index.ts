@@ -21,7 +21,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 
 import { loadConfig, ServerConfig, TransportMode } from "./config.js";
 import { EaPcsClient } from "./ea-client.js";
-import { registerEnabledTools } from "./tools.js";
+import { dbToolsetNotice, registerEnabledTools } from "./tools.js";
 import { registerRulesResources } from "./rules/resources.js";
 import { registerAssistantPrompts } from "./rules/prompts.js";
 import { mcpClientOf, openEndpointWarning } from "./http-auth.js";
@@ -208,6 +208,8 @@ async function runServer(activeConfig: ServerConfig): Promise<void> {
   // schemas are built from it, so it is read before the first request is served.
   await keepPlatformCatalogCurrent(getRulesProvider(logger), logger);
   await keepServerTextsCurrent(getRulesProvider(logger), logger);
+  const dbNotice = dbToolsetNotice(activeConfig.toolsets);
+  if (dbNotice) logger.warn(dbNotice);
   switch (activeConfig.transportMode) {
     case TransportMode.STDIO:
       await startStdioServer();

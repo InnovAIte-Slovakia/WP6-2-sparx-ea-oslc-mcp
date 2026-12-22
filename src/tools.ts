@@ -18,6 +18,7 @@ interface CapabilityMatrix {
   };
   db?: {
     enabled: boolean;
+    notice: string;
     moveDiagramObject: boolean;
     createModelRoot: boolean;
     renderDiagram: boolean;
@@ -232,6 +233,21 @@ function errorResult(toolName: string, error: unknown) {
   };
 }
 
+/**
+ * What Sparx Systems asks a third-party tool that writes the repository database to tell its user
+ * (Server Legal Conditions, 3rd Party guidelines). Shown wherever the db toolset is announced: in
+ * ea_get_capabilities, in ea_db_status and once at start-up when the toolset is on.
+ */
+export const SPARX_DB_NOTICE =
+  "The db toolset reads and writes the Enterprise Architect repository database directly. Direct " +
+  "database writes are not approved by Sparx Systems and may affect your Sparx support agreement; " +
+  "the schema is not a published interface. The operator enables this toolset at their own risk.";
+
+/** The start-up warning for a server whose db toolset is enabled, or null when it is not. */
+export function dbToolsetNotice(toolsets: ReadonlySet<string>): string | null {
+  return toolsets.has("db") ? SPARX_DB_NOTICE : null;
+}
+
 async function getCapabilityMatrix(config: ServerConfig): Promise<CapabilityMatrix> {
   const dbAvailable = !!(config.db?.server);
 
@@ -247,6 +263,7 @@ async function getCapabilityMatrix(config: ServerConfig): Promise<CapabilityMatr
     },
     db: {
       enabled: dbAvailable,
+      notice: SPARX_DB_NOTICE,
       moveDiagramObject: dbAvailable,
       createModelRoot: dbAvailable,
       renderDiagram: dbAvailable
@@ -5089,7 +5106,7 @@ const toolDefinitions: ToolDefinition[] = [
     name: "ea_db_status",
     description:
       "Tests the direct MS SQL database connection and returns server version. " +
-      "Use this to verify EA_DB_* credentials before calling other db tools.",
+      "Use this to verify EA_DB_* credentials before calling other db tools. " + SPARX_DB_NOTICE,
     toolset: "db" as ToolsetId,
     isWrite: false,
      register(server, { config, client: pcs }) {
@@ -5098,7 +5115,7 @@ const toolDefinitions: ToolDefinition[] = [
           {
             description:
               "Tests the direct MS SQL database connection and returns server version. " +
-              "Use this to verify EA_DB_* credentials before calling other db tools.",
+              "Use this to verify EA_DB_* credentials before calling other db tools. " + SPARX_DB_NOTICE,
             inputSchema: {
               database: z
                 .string()

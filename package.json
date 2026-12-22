@@ -1,6 +1,6 @@
 {
   "name": "ea-mcp",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "MCP server for Sparx Enterprise Architect Pro Cloud Server (OSLC) with read/write tools",
   "type": "module",

@@ -4,11 +4,15 @@
 
 MCP server pre Sparx Enterprise Architect cez Pro Cloud Server (PCS) OSLC API. Umožňuje AI agentom čítať a vytvárať obsah EA modelu — packages, elementy, diagramy, väzby, atribúty, operácie, tagované hodnoty, testy, diskusie a ďalší projektový obsah — cez **OSLC HTTP API**. Voliteľne sa pripája aj priamo na MS SQL Server databázu pre operácie ktoré OSLC API nepodporuje (repositioning diagramových objektov, vytváranie model roots).
 
+Nie je spojený so Sparx Systems ani ním schválený; priame zápisy do databázy Sparx neschvaľuje — viď
+[Sparx Systems: ochranné známky a priamy prístup k databáze](#sparx-systems-ochranné-známky-a-priamy-prístup-k-databáze).
+
 ## Obsah
 
 - [Motivácia a prístup](#motivácia-a-prístup)
 - [Príbuzné nástroje](#príbuzné-nástroje)
 - [Architektúra](#architektúra)
+- [Sparx Systems: ochranné známky a priamy prístup k databáze](#sparx-systems-ochranné-známky-a-priamy-prístup-k-databáze)
 - [Požiadavky](#požiadavky)
 - [Inštalácia a build](#inštalácia-a-build)
 - [Konfigurácia](#konfigurácia)
@@ -57,8 +61,10 @@ modelovať**, aby sa držal metodiky organizácie namiesto toho, aby si vymýš�
 
 OSLC API dobre pokrýva čítanie a vytváranie obsahu modelu, ale nikdy nebolo určené na riadenie celého
 modelovacieho workflow. Väčšina inžinierskej práce tu išla do presného zmerania, kde končí, a čo s tým.
-Každé obmedzenie nižšie bolo overené na živom PCS 6.1 a je zapísané v kóde ako komentár pri obchádzke,
-aby neskorší čitateľ vedel, čo bolo pozorované a čo predpokladané.
+Každé obmedzenie nižšie bolo overené na živom PCS 6.1 a je zapísané v kóde ako komentár pri kóde, ktorý
+ho rieši, aby neskorší čitateľ vedel, čo bolo pozorované a čo predpokladané. Kde OSLC operáciu vôbec nemá,
+zapisuje namiesto neho voliteľný `db` toolset do vlastnej databázy repozitára prevádzkovateľa; viď
+[Sparx Systems: ochranné známky a priamy prístup k databáze](#sparx-systems-ochranné-známky-a-priamy-prístup-k-databáze).
 
 | Správanie OSLC (namerané) | Čo robí server |
 |---|---|
@@ -66,7 +72,7 @@ aby neskorší čitateľ vedel, čo bolo pozorované a čo predpokladané.
 | Stereotyp sa dá nastaviť pri vytvorení a potom je iba na čítanie. | Popisy toolov hovoria „nastav tu alebo nikdy“; DB toolset vie neskôr naviazať skutočný profilový stereotyp. |
 | Šesť typov konektorov vracia HTTP 400 (`Abstraction`, `Composition`, `Include`, `Extend`, `Realization`, `Trace`). `Realisation` v britskom pravopise funguje. | Uzavretý zoznam sa vynucuje pred odoslaním; DB toolset pretypuje podporovaný konektor na požadovaný. Tie isté fakty sú v znalostnej báze ako hrany `FALLS_BACK_TO`. |
 | Vytvorenie konektora vráti URL **zdrojového elementu**, nie konektora. | S DB toolsetom server dočíta najnovší konektor medzi dvoma koncami podľa `Connector_ID`; bez neho povie, že id je neznáme, namiesto hádania. |
-| `cf/diagramobject/` odmietne každý element, ktorý je už na **akomkoľvek** diagrame (409), aj na prázdny diagram, a potichu zahodí zadané súradnice. | Umiestnenie prejde na priamy insert do `t_diagramobjects` s korektným DUID. 401/403 sa nikdy neobchádzajú. |
+| `cf/diagramobject/` odmietne každý element, ktorý je už na **akomkoľvek** diagrame (409), aj na prázdny diagram, a potichu zahodí zadané súradnice. | S `db` toolsetom umiestnenie zapíše priamo do `t_diagramobjects`, s korektným DUID. 401/403 sa nikdy neobchádzajú. |
 | OSLC nevystavuje geometriu, z-order ani smer konektora (`linkedresources` je symetrické) a na diagrame nevypíše objekty typu package. | Smer a geometria sa čítajú z `t_connector` a `t_diagramobjects`. |
 | Diagram postavený cez OSLC nemá nakreslené spojnice; EA ich kreslí, len keď človek potiahne elementy na plátno. | Layout engine zapisuje riadky `t_diagramlinks` s výstupnou hranou a lomovými bodmi. |
 | Model roots, scenáre use case, vlastníctvo elementov a kompozitné diagramy nemajú žiadnu OSLC cestu. | Samostatné DB tooly (`ea_db_create_model_root`, `ea_db_set_use_case_scenarios`, `ea_db_set_element_properties`, `ea_db_set_diagram_properties`). |
@@ -210,6 +216,11 @@ Server primárne komunikuje **cez OSLC REST API** PCS. Priame SQL spojenie (`db`
 
 `6.1.165.3040` / `6.1.168.3080` (Sparx Pro Cloud Server)
 
+Overené sú len tieto verzie. OSLC časť stojí na zverejnenom OSLC rozhraní. `db` toolset stojí na
+schéme repozitára, ktorú Sparx nezverejňuje, a na priamom prístupe k SQL Serveru, ktorý hostovaný
+repozitár nemusí poskytovať; pred použitím s inou verziou Enterprise Architect alebo Pro Cloud
+Servera ho treba overiť.
+
 ### Podporované transporty
 
 | Transport | Popis |
@@ -219,12 +230,41 @@ Server primárne komunikuje **cez OSLC REST API** PCS. Priame SQL spojenie (`db`
 
 ---
 
+## Sparx Systems: ochranné známky a priamy prístup k databáze
+
+Tento projekt nie je spojený so spoločnosťou Sparx Systems Pty Ltd a nie je ňou schválený,
+podporovaný ani certifikovaný. Sparx Systems, Enterprise Architect a Pro Cloud Server sú ochranné
+známky spoločnosti Sparx Systems Pty Ltd; tu sa používajú len na označenie produktu, s ktorým server
+pracuje.
+
+Server pracuje cez OSLC API Pro Cloud Servera, ktoré Sparx na takýto prístup ponúka. Enterprise
+Architect nespúšťa a neobsahuje žiadny softvér Sparx.
+
+Voliteľný `db` toolset číta a zapisuje priamo do databázy repozitára (SQL Server). **Priame zápisy
+do databázy Sparx Systems neschvaľuje a môžu ovplyvniť váš support agreement so Sparx.** Schéma
+repozitára nie je zverejnené rozhranie a medzi verziami sa môže meniť. Toolset je preto predvolene
+vypnutý. Či ho zapnúť, rozhoduje prevádzkovateľ servera, na vlastné riziko: repozitár zálohovať a
+najprv vyskúšať na testovacom repozitári. So zapnutým toolsetom server toto upozornenie zopakuje
+pri štarte, v `ea_get_capabilities` a v popise `ea_db_status`.
+
+---
+
 ## Požiadavky
 
 - Node.js 20+ alebo Bun 1.x
 - Prístup na Sparx EA Pro Cloud Server s povoleným OSLC endpointom
 - OSLC konto (username + password) s právami na čítanie/zápis modelu
 - *(voliteľne)* MS SQL Server prístup pre `db` toolset
+
+### Edícia Pro Cloud Servera
+
+- S reláciami používateľov v režime `user` (`EA_OSLC_AUTH=user`) sa každý človek prihlasuje do OSLC
+  vlastným kontom, každý má vlastnú OSLC reláciu. Funguje s každou edíciou PCS, ktorá ponúka OSLC.
+- Zdieľaný servisný účet a `EA_OSLC_AUTH=sql-gated` vedú mnoho ľudí cez jedno OSLC konto. Používať
+  ich s edíciou PCS **Team Server alebo Enterprise**, ktoré licencujú neobmedzený počet používateľov;
+  licencia na reláciu (Token) by ich započítala ako jedného. Edíciu Token už Sparx neponúka.
+- Team Server dovoľuje najviac sedem modelov s Pro funkciami (OSLC, WebEA), Enterprise je bez limitu.
+- Edície a ich limity určuje Sparx; aktuálne podmienky overte u Sparx Systems alebo predajcu.
 
 ---
 
@@ -1074,3 +1114,6 @@ Zverejnené pod Public License to Sparx EA OSLC MCP Server, verzia 1.0, od Assec
 Bezplatne na vedecké a výskumné účely. Komerčné použitie pôvodného diela vyžaduje samostatnú licenčnú
 zmluvu (kontakt: sales@asseco-ce.com); skutočne odvodené dielo možno použiť komerčne za podmienok
 článku 6. Plné znenie: [LICENSE.md](LICENSE.md).
+
+Komponenty tretích strán a ich licencie: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Ochranné známky
+Sparx Systems a priamy prístup k databáze: [viď vyššie](#sparx-systems-ochranné-známky-a-priamy-prístup-k-databáze).

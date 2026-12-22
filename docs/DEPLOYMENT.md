@@ -37,7 +37,14 @@ shared installation, and how to check that it works.
 - **For the `db` toolset**, a SQL Server account on the repository database. It reads the EA
   tables and writes diagram geometry (`t_diagramobjects`, `t_diagramlinks`) and the few element
   properties OSLC cannot set. Every statement goes through a table whitelist and is
-  parameterised. Windows domain accounts work through NTLM (`EA_DB_DOMAIN`).
+  parameterised. Windows domain accounts work through NTLM (`EA_DB_DOMAIN`). Direct database
+  writes are not approved by Sparx Systems and may affect your Sparx support agreement; enable
+  the toolset knowingly, back up the repository and try it on a test repository first
+  ([details](../README.md#sparx-systems-trademarks-and-direct-database-access)).
+- **The PCS edition.** With the shared service account or `EA_OSLC_AUTH=sql-gated` many people
+  work through one OSLC account, so use a Team Server or Enterprise edition (unlimited users).
+  With `EA_OSLC_AUTH=user` each person has their own OSLC session. Tested with PCS 6.1.165 and
+  6.1.168; test another version before relying on it, especially the `db` toolset.
 - **Neo4j 5** (Community is enough) and a password for it. There is no fallback to Neo4j's
   default password.
 - **Network**: ea-mcp has to reach PCS, SQL Server and Neo4j; clients have to reach ea-mcp on
@@ -197,6 +204,7 @@ It writes only `EaMcp*` nodes and can be run again. To load from the Cypher file
 
 | Measure | How |
 |---|---|
+| Direct database writes only on purpose | leave `db` out of `EA_TOOLSETS` unless you need geometry, layout or the other `db` tools. Sparx Systems does not approve direct database writes and they may affect your support agreement; the server warns at start-up when the toolset is on |
 | Only known clients may call `/mcp` | set `EA_MCP_AUTH_TOKEN`; clients send `Authorization: Bearer <token>`. Switch it on together with the clients, otherwise they get 401. Without it ea-mcp warns at start-up when it listens beyond loopback. |
 | Each application with its own token | `EA_MCP_CLIENTS=assistant:<sha256>,chat:<sha256>` instead of one shared token; the server keeps only hashes, and a session belongs to the application that created it |
 | EA work under the user's own rights | `EA_REQUIRE_SESSION=true`: every call into EA needs a user session (`ea_login` → `X-EA-Session`, or `X-EA-User`/`X-EA-Password`); the service account is never used for users. `EA_OSLC_AUTH=sql-gated` proves the user through a SQL Server login when people have no EA password. The bundled assistant does not sign users in yet, so keep `false` for it. |

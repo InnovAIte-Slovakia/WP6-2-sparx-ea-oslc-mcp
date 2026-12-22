@@ -7,7 +7,10 @@ data:
   EA_PCS_MODEL: ""
   EA_AUTO_LOGIN: "true"
   EA_READ_ONLY_MODE: "false"
-  EA_TOOLSETS: "status,discovery,read,write,db,raw,rules"
+  # db and raw are left out on purpose: the db toolset writes the repository database directly,
+  # which Sparx Systems does not approve and which may affect your support agreement (see README,
+  # "Sparx Systems: trademarks and direct database access"). Add them only when you need them.
+  EA_TOOLSETS: "status,discovery,read,write,rules"
   EA_REQUEST_TIMEOUT_MS: "30000"
   # User sessions: "true" = every call into EA runs as the signed-in user (ea_login -> X-EA-Session).
   # Keep "false" while a client (such as the bundled assistant) does not sign users in.
